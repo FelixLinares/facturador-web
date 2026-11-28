@@ -191,7 +191,7 @@
     side.setAttribute("aria-label", "Menú principal");
     side.innerHTML = `
       <div class="side-head">
-        <div class="side-logo">${icon("pulse")}</div>
+        <img class="side-logo" src="/icons/icon-192.png" alt="">
         <div><div class="side-name">Facturador FL</div><div class="side-sub">Gestión clínica</div></div>
       </div>
       <nav class="side-nav">
@@ -242,6 +242,11 @@
 
   // Escape cierra el cajón del menú en celular
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("nav-open"); });
+
+  // App instalable: registra el service worker (red primero; no guarda datos de la API)
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch((e) => console.error("Service worker no registrado:", e));
+  }
 
   window.FL = { icon, esc, toast, preview, saveBlob, confirm: confirmar, user, token, isAdmin };
 
