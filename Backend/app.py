@@ -16,7 +16,7 @@
 from pathlib import Path
 from datetime import datetime, timedelta
 from functools import wraps
-import os, json, hashlib, secrets, uuid, threading, logging
+import os, json, hashlib, secrets, uuid, threading, logging, unicodedata
 
 from flask import Flask, jsonify, request, send_file, send_from_directory, g
 from flask_cors import CORS
@@ -397,7 +397,10 @@ patients_store: dict[str, list] = {}   # copia en memoria: { user_id: [patients]
 def get_patients(uid):
     """Lista de pacientes del usuario. Se carga una vez desde el almacén y luego se usa la copia en memoria."""
     if uid not in patients_store:
-        patients_store[uid] = load_json(f"medical_patients_{uid}.json")
+        pts = load_json(f"medical_patients_{uid}.json")
+        for p in pts:  # corrige nombres viejos con la tilde separada
+            p["name"] = arreglar_nombre(p.get("name", ""))
+        patients_store[uid] = pts
     return patients_store[uid]
 
 def save_patients(uid):
@@ -405,7 +408,16 @@ def save_patients(uid):
     with _store_lock:
         save_json(f"medical_patients_{uid}.json", get_patients(uid))
 def auto_price(idx):    return 100_000 if idx < 20 else 70_000
-def clean(name):        return Path(name).stem.replace("_", " ").title()
+def clean(name):
+    """Nombre del paciente a partir del archivo. Se une la tilde a su letra (NFC) ANTES de .title():
+    los archivos de Mac traen la tilde separada (o + ´) y eso daba 'GraduacióN' y un cuadro negro en el PDF."""
+    return unicodedata.normalize("NFC", Path(name).stem.replace("_", " ")).title()
+
+def arreglar_nombre(nombre: str) -> str:
+    """Corrige nombres ya guardados con la tilde separada: une la tilde y vuelve a poner mayúsculas."""
+    if any(unicodedata.combining(c) for c in nombre):
+        return unicodedata.normalize("NFC", unicodedata.normalize("NFC", nombre).lower()).title()
+    return nombre
 def fmt_money(v):       return f"${int(v):,}".replace(",", ".")
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -436,7 +448,7 @@ def _doc_medico(number, patients, fecha=None):
         "concepto": ("Concepto", ["Estudios de polisomnografía",
                                   f"Informe y procesamiento de {n} estudio{'s' if n != 1 else ''}."]),
         "columnas": [("No.", 0.7, "C"), ("Paciente", 5.0, "L"), ("Valor", 1.7, "R")],
-        "filas": [[str(i), p["name"], fmt_money(p["price"])] for i, p in enumerate(patients, 1)],
+        "filas": [[str(i), arreglar_nombre(p["name"]), fmt_money(p["price"])] for i, p in enumerate(patients, 1)],
         "subtotal": total, "iva_pct": 0, "iva": 0, "total": total,
         "notas": FACTURA_NOTAS,
     }
@@ -471,7 +483,7 @@ def medical_patients():
         return jsonify(success=True, patients=new)
     if request.method == "POST":
         data  = request.get_json(force=True) or {}
-        name  = data.get("name", "").strip()
+        name  = unicodedata.normalize("NFC", data.get("name", "").strip())
         if not name:
             return jsonify(error="Nombre requerido"), 400
         idx   = len(pts)
@@ -500,7 +512,7 @@ def medical_one(pid):
         save_patients(uid)
         return "", 204
     data = request.get_json(force=True) or {}
-    p["name"] = data.get("name", p["name"]).strip()
+    p["name"] = unicodedata.normalize("NFC", data.get("name", p["name"]).strip())
     if "price" in data:
         try:
             p["price"] = int(data["price"])

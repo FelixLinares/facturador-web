@@ -19,6 +19,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 from datetime import datetime
+import unicodedata
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -104,7 +105,7 @@ class _CanvasConPaginas(rl_canvas.Canvas):
 def build_pdf(path, doc, pagesize):
     """Genera el PDF de la factura en 'path' con el diseño de la marca."""
     st = _estilos()
-    e = lambda s: escape(str(s or ""))  # texto seguro para Paragraph
+    e = lambda s: escape(unicodedata.normalize("NFC", str(s or "")))  # texto seguro para Paragraph (tildes unidas)
     ancho_util = pagesize[0] - 36 * mm
     story = []
 
@@ -266,7 +267,7 @@ def _anchos(tabla, anchos):
 
 def _texto(par, txt, size=9.5, bold=False, color=INK, font=None):
     """Agrega un fragmento de texto con formato a un párrafo."""
-    r = par.add_run(str(txt or ""))
+    r = par.add_run(unicodedata.normalize("NFC", str(txt or "")))
     r.font.size = Pt(size); r.bold = bold; r.font.color.rgb = _rgb(color)
     if font: r.font.name = font
     return r

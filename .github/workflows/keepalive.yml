@@ -27,16 +27,18 @@ jobs:
       - name: Ping /health
         run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 https://facturador-web.onrender.com/health
 
-      # 2) Limpieza: deja solo las ejecuciones de las últimas 6 horas de este flujo
+      # 2) Limpieza: conserva las 3 ejecuciones terminadas más recientes y borra el resto
+      #    (la API las devuelve de la más nueva a la más vieja; la actual no cuenta porque sigue corriendo)
       - name: Borrar ejecuciones viejas del keepalive
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          CONSERVAR: "3"
         run: |
-          limite=$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          gh api --paginate "repos/$REPO/actions/workflows/keepalive.yml/runs?per_page=100" \
-            --jq ".workflow_runs[] | select(.created_at < \"$limite\" and .status == \"completed\") | .id" |
+          gh api --paginate "repos/$REPO/actions/workflows/keepalive.yml/runs?status=completed&per_page=100" \
+            --jq '.workflow_runs[].id' |
+          tail -n +$((CONSERVAR + 1)) |
           while read -r id; do
             gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null && echo "borrada $id" || echo "no se pudo borrar $id"
           done
