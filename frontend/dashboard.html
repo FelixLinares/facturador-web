@@ -3,97 +3,138 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Panel · Facturador FL</title>
-<link rel="stylesheet" href="/ui.css">
+<title>Inicio · Facturador FL</title>
+<link rel="stylesheet" href="/app.css">
 <style>
-  .who{display:flex;align-items:center;gap:16px;font-size:14px}
-  .role{color:var(--muted)}
-  .date{margin-bottom:12px;color:var(--muted);font-size:15px}
-  .date::first-letter{text-transform:uppercase}
-  .wrap h1{font-size:clamp(52px,10vw,136px);line-height:.92;max-width:14ch;letter-spacing:-.02em}
-  .wrap .hypno{margin:36px 0 12px;color:var(--ink)}
-  .wrap .hypno svg{height:72px}
-  .wrap .hypno path{stroke-width:2}
-  .index{border-top:1px solid var(--ink)}
-  .row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:baseline;
-    padding:24px 0;border-bottom:1px solid var(--ink);color:var(--ink);text-decoration:none;
-    transition:background 150ms ease-out,box-shadow 150ms ease-out}
-  .row h2{font-size:clamp(34px,4.6vw,60px)}
-  .row p{color:var(--muted);max-width:44ch;transition:color 150ms ease-out}
-  .row:hover,.row:focus-visible{background:var(--accent);color:var(--accent-ink);box-shadow:-14px 0 0 var(--accent),14px 0 0 var(--accent)}
-  .row:hover p,.row:focus-visible p{color:var(--accent-ink)}
-  .row:focus-visible{outline-offset:-3px}
-  footer{max-width:1120px;margin:0 auto;padding:24px 32px 40px;display:flex;flex-wrap:wrap;gap:12px;
-    justify-content:space-between;color:var(--muted);font-size:14px}
-  @media (max-width:720px){
-    .row{grid-template-columns:1fr;gap:8px;padding:20px 0}
-    .who .name{display:none}
-    footer{padding:24px 16px 32px}
-  }
+  /* Accesos rápidos: tarjetas con ícono (bento) */
+  .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .mod{display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--border);
+    color:var(--ink);box-shadow:var(--shadow);transition:border-color 150ms ease-out,box-shadow 150ms ease-out,transform 150ms ease-out}
+  .mod:hover{text-decoration:none;border-color:#cfe5e0;box-shadow:0 8px 24px -14px rgba(23,33,30,.35);transform:translateY(-1px)}
+  .mod-ico{width:40px;height:40px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--clin-soft);color:var(--clin)}
+  .mod b{display:block;font-size:14.5px;font-weight:700}
+  .mod div span{display:block;margin-top:2px;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .mod .go{margin-left:auto;color:var(--faint);align-self:center}
+  .layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+  /* Lista de vencimientos */
+  .due{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #efece5}
+  .due:last-child{border-bottom:0}
+  .due b{flex:1;min-width:0;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .doc-card{display:flex;align-items:center;gap:12px;padding:14px 16px}
+  .doc-card b{display:block;font-size:13.5px}
+  .doc-card span{font-size:12px;color:var(--muted)}
+  @media (max-width:900px){ .layout{grid-template-columns:1fr} }
 </style>
 </head>
-<body>
-<header class="bar">
-  <span class="wordmark">Facturador FL</span>
-  <div class="who">
-    <span class="name" id="userName"></span>
-    <span class="role" id="roleBadge"></span>
-    <button class="btn btn-ghost btn-sm" id="btnLogout">Salir</button>
+<body data-page="dashboard" data-title="Inicio">
+<div class="app">
+  <aside id="side"></aside>
+  <div class="main">
+    <header id="topbar"></header>
+    <main class="content">
+      <div class="page-head">
+        <div>
+          <h1><span id="greet"></span>, <span id="welcomeName"></span></h1>
+          <p>Resumen de tu facturación y pendientes de hoy.</p>
+        </div>
+        <div class="page-actions" id="quickActs"></div>
+      </div>
+
+      <!-- Cifras del día (se llenan desde la API; "—" si el módulo no está disponible) -->
+      <div class="kpis">
+        <div class="kpi is-dark"><div><small>Pacientes por facturar</small><b id="kPac">—</b></div><span class="kpi-ico"><i data-ico="steth"></i></span></div>
+        <div class="kpi"><div><small>Subtotal pendiente</small><b id="kSub">—</b></div><span class="kpi-ico"><i data-ico="money"></i></span></div>
+        <div class="kpi ok"><div><small>Facturas emitidas</small><b id="kHist">—</b></div><span class="kpi-ico"><i data-ico="file"></i></span></div>
+        <div class="kpi warn"><div><small>Tareas por vencer</small><b id="kDue">—</b></div><span class="kpi-ico"><i data-ico="clock"></i></span></div>
+      </div>
+
+      <div class="layout">
+        <section>
+          <div class="sec-title">Accesos rápidos</div>
+          <nav class="mods" id="modulesGrid" aria-label="Módulos"></nav>
+        </section>
+        <aside class="grid" style="align-content:start">
+          <div class="card">
+            <div class="card-head"><h2>Próximos vencimientos</h2><a href="/tasks" style="font-size:12.5px;font-weight:600">Ver tareas</a></div>
+            <div id="dueList"><div class="empty-box">Cargando…</div></div>
+          </div>
+          <div class="card doc-card">
+            <span class="mod-ico" style="width:36px;height:36px"><i data-ico="steth"></i></span>
+            <div><b>Neurofisiología Clínica</b><span>Dr. Francisco Enrique Cabrera Portieles · RM0307</span></div>
+          </div>
+        </aside>
+      </div>
+    </main>
   </div>
-</header>
-<main class="wrap">
-  <div class="date" id="dateStr"></div>
-  <h1><span id="greet"></span>, <span id="welcomeName"></span>.</h1>
-  <div class="hypno" aria-hidden="true">
-    <svg viewBox="0 0 1000 200" preserveAspectRatio="none">
-      <path pathLength="1" d="M0 20H40V100H70V140H130V180H230V140H300V60H340V140H420V180H500V140H560V60H640V140H700V100H730V140H790V60H900V20H1000"/>
-    </svg>
-  </div>
-  <nav class="index" id="modulesGrid" aria-label="Módulos"></nav>
-</main>
-<footer>
-  <span>© 2026 Felix Linares</span>
-  <a href="https://wa.me/573183979833" target="_blank" rel="noopener">Soporte por WhatsApp · 318 397 9833</a>
-</footer>
+</div>
+
+<script src="/shell.js"></script>
 <script>
+  // ── Sesión ───────────────────────────────────────────────────────────────
   const token = localStorage.getItem("token");
   const user  = JSON.parse(localStorage.getItem("user") || "null");
   if(!token || !user){ window.location.href = "/"; }
+  const AUTH    = { Authorization: `Bearer ${token}` };
   const modules = user.modules || [];
   const isAdmin = user.role === "admin";
   const name    = user.name || user.username;
-  const hour    = new Date().getHours();
-  document.getElementById("greet").textContent = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
-  document.getElementById("userName").textContent = name;
-  document.getElementById("welcomeName").textContent = name.split(" ")[0];
-  document.getElementById("roleBadge").textContent = isAdmin ? "Administrador" : "Usuario";
-  document.getElementById("dateStr").textContent = new Date().toLocaleDateString("es-CO",
-    {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+  const { icon, esc } = window.FL;
+  const $ = id => document.getElementById(id);
+  const cop = v => "$" + Math.round(Number(v) || 0).toLocaleString("es-CO");
 
+  // Saludo según la hora
+  const hour = new Date().getHours();
+  $("greet").textContent = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
+  $("welcomeName").textContent = name.split(" ")[0];
+
+  // Accesos rápidos según permisos (mismas reglas de antes)
   const MODS = [
-    {href:"/medical",       title:"Facturador médico",     desc:"Pacientes y estudios de polisomnografía, con historial y exportación a PDF o Word.", visible: modules.includes("medical") || isAdmin},
-    {href:"/personal",      title:"Facturador personal",   desc:"Facturas con varias monedas, IVA y estado de pago.",                                visible: modules.includes("personal") || isAdmin},
-    {href:"/tasks",         title:"Mis tareas",            desc:"Recordatorios y actividades pendientes con alertas.",                               visible: modules.includes("tasks") || isAdmin},
-    {href:"/admin",         title:"Administración",        desc:"Usuarios, permisos y módulos del sistema.",                                         visible: isAdmin},
-    {href:"/login-history", title:"Historial de sesiones", desc:"Inicios de sesión, intentos fallidos y cierres de sesión.",                         visible: true}
+    {href:"/medical",       ico:"steth",   title:"Facturación médica",   desc:"Pacientes y estudios de polisomnografía, con historial y exportación a PDF o Word.", visible: modules.includes("medical") || isAdmin},
+    {href:"/personal",      ico:"receipt", title:"Facturación personal", desc:"Facturas de servicios con IVA y estado de pago.",                                    visible: modules.includes("personal") || isAdmin},
+    {href:"/tasks",         ico:"tasks",   title:"Tareas",               desc:"Recordatorios y actividades pendientes con alertas.",                               visible: modules.includes("tasks") || isAdmin},
+    {href:"/admin",         ico:"users",   title:"Usuarios",             desc:"Usuarios, permisos y módulos del sistema.",                                         visible: isAdmin},
+    {href:"/login-history", ico:"shield",  title:"Sesiones",             desc:"Inicios de sesión, intentos fallidos y cierres.",                                   visible: true}
   ];
-  const grid = document.getElementById("modulesGrid");
-  MODS.filter(m => m.visible).forEach(m => {
-    const a = document.createElement("a");
-    a.href = m.href; a.className = "row";
-    a.innerHTML = "<h2></h2><p></p>";
-    a.querySelector("h2").textContent = m.title;
-    a.querySelector("p").textContent = m.desc;
-    grid.appendChild(a);
-  });
-  document.getElementById("btnLogout").onclick = async () => {
-    try{
-      await fetch("/api/auth/logout",{method:"POST",headers:{Authorization:`Bearer ${token}`}});
-    }catch(e){ console.error("Logout falló:", e); }
-    localStorage.clear();
-    window.location.href = "/";
-  };
+  $("modulesGrid").innerHTML = MODS.filter(m => m.visible).map(m => `
+    <a class="mod" href="${m.href}"><span class="mod-ico">${icon(m.ico)}</span>
+      <div><b>${esc(m.title)}</b><span>${esc(m.desc)}</span></div><span class="go">${icon("arrow")}</span></a>`).join("");
+
+  // Botones rápidos arriba a la derecha
+  if (modules.includes("medical") || isAdmin)
+    $("quickActs").innerHTML = `<a class="btn" href="/medical">${icon("plus")} Facturar pacientes</a>`;
+
+  // ── Cifras: solo lectura de las APIs existentes; si una falla, queda "—" ──
+  async function getJSON(url){
+    const r = await fetch(url, { headers: AUTH });
+    if (r.status === 401) { window.location.href = "/"; throw new Error("Sesión vencida"); }
+    if (!r.ok) throw new Error(`HTTP ${r.status} en ${url}`);
+    return r.json();
+  }
+  async function loadStats(){
+    if (modules.includes("medical") || isAdmin) {
+      getJSON("/api/medical/patients").then(d => { $("kPac").textContent = d.count; $("kSub").textContent = cop(d.subtotal); })
+        .catch(e => console.error("Cifra pacientes:", e));
+      getJSON("/api/medical/history").then(d => { $("kHist").textContent = (d.history || []).length; })
+        .catch(e => console.error("Cifra historial:", e));
+    }
+    if (modules.includes("tasks") || isAdmin) {
+      getJSON("/api/tasks/reminders").then(d => renderDue(d.reminders || []))
+        .catch(e => { console.error("Vencimientos:", e); $("dueList").innerHTML = `<div class="empty-box">No se pudieron cargar.</div>`; });
+    } else {
+      $("dueList").innerHTML = `<div class="empty-box">Sin acceso a tareas.</div>`;
+    }
+  }
+  // Lista de tareas vencidas / hoy / mañana con color de estado
+  function renderDue(list){
+    $("kDue").textContent = list.length;
+    if (!list.length) { $("dueList").innerHTML = `<div class="empty-box"><b>Todo al día</b>No hay tareas por vencer.</div>`; return; }
+    const tag = { vencida:["bad","Vencida"], hoy:["warn","Hoy"], "mañana":["clin","Mañana"] };
+    $("dueList").innerHTML = list.slice(0,6).map(r => {
+      const [c,l] = tag[r.alert_type] || ["", r.alert_type];
+      return `<div class="due"><b>${esc(r.title)}</b><span class="badge dot ${c}">${esc(l)}</span></div>`;
+    }).join("");
+  }
+  loadStats();
 </script>
 </body>
 </html>

@@ -3,118 +3,105 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Mis tareas · Facturador FL</title>
-<link rel="stylesheet" href="/ui.css">
+<title>Tareas · Facturador FL</title>
+<link rel="stylesheet" href="/app.css">
 <style>
-  /* Recordatorios urgentes: franja con marca de color a la izquierda */
-  #remindersBar{display:grid;gap:8px;margin-bottom:28px}
+  /* Recordatorios urgentes: aviso con barra de color */
+  #remindersBar{display:grid;gap:8px;margin-bottom:16px}
   #remindersBar:empty{display:none}
-  .reminder{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;padding:12px 16px;border-left:4px solid var(--accent);
-    background:var(--warn-soft);color:var(--ink);font-size:15px}
-  .reminder.vencida{border-left-color:var(--danger);background:var(--danger-soft)}
-  .reminder b{font-weight:600}
-  .reminder span{color:var(--muted);font-size:14px}
-
-  /* Lista de tareas */
-  .tasks{border-top:1px solid var(--ink)}
-  .task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:start;padding:18px 0 18px 14px;
-    border-bottom:1px solid var(--rule);border-left:3px solid var(--prio,transparent);transition:background 150ms ease-out}
-  .task:hover{background:var(--accent-soft)}
-  .task.p-alta{--prio:var(--danger)} .task.p-normal{--prio:var(--rule)} .task.p-baja{--prio:var(--ok)}
-  .task h3{font-size:26px;line-height:1.15}
-  .task .desc{margin-top:4px;color:var(--muted);font-size:15px;max-width:70ch}
-  .task .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .task .ops{display:flex;gap:16px;padding-top:6px;white-space:nowrap}
-  .task.done h3{text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
-  .task.done{background:transparent}
-
+  .reminder{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px 10px 16px;border-radius:var(--r-md);
+    background:var(--warn-soft);border:1px solid #ecd39b;font-size:13.5px;overflow:hidden}
+  .reminder::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--warn)}
+  .reminder.vencida{background:var(--bad-soft);border-color:#f1c9c4}
+  .reminder.vencida::before{background:var(--bad)}
+  .reminder .ico{color:var(--warn)} .reminder.vencida .ico{color:var(--bad)}
+  .reminder b{font-weight:700}
+  .reminder span{color:var(--muted);font-size:12.5px}
+  /* Fila de tarea */
+  .task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:13px 16px;border-bottom:1px solid #efece5;
+    border-left:3px solid var(--prio,transparent);transition:background-color 150ms ease-out}
+  .task:last-child{border-bottom:0}
+  .task:hover{background:#faf9f4}
+  .task.p-alta{--prio:var(--bad)} .task.p-baja{--prio:#9fd3b0}
+  .task h3{font-size:14.5px;font-weight:600;line-height:1.35}
+  .task .desc{margin-top:2px;font-size:13px;color:var(--muted)}
+  .task .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .task.done h3{text-decoration:line-through;color:var(--faint)}
   /* Casilla para completar: verde con check cuando está hecha */
-  .task-check{width:26px;height:26px;margin-top:3px;border:1.5px solid var(--ink);border-radius:2px;background:transparent;
-    display:grid;place-items:center;cursor:pointer;padding:0;transition:background 150ms ease-out,border-color 150ms ease-out}
-  .task-check:hover{background:var(--ok-soft);border-color:var(--ok)}
+  .task-check{width:22px;height:22px;margin-top:1px;border:1.5px solid #b9bfba;border-radius:6px;background:#fff;display:grid;place-items:center;cursor:pointer;padding:0;
+    transition:background-color 150ms ease-out,border-color 150ms ease-out}
+  .task-check:hover{border-color:var(--ok);background:var(--ok-soft)}
   .task-check.checked{background:var(--ok);border-color:var(--ok)}
-  .task-check.checked::after{content:"";width:11px;height:6px;border:2px solid var(--surface);border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
-  .empty{padding:64px 0;text-align:center;color:var(--muted)}
-  .empty b{display:block;font:400 34px/1.1 var(--serif);color:var(--ink);margin-bottom:8px}
-  @media (max-width:640px){
-    .task{grid-template-columns:auto minmax(0,1fr)}
-    .task .ops{grid-column:2}
-    .task h3{font-size:22px}
-    #navUser{display:none}
-  }
+  .task-check.checked::after{content:"";width:10px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+  @media (max-width:640px){ .task{grid-template-columns:auto minmax(0,1fr)} .task .row-acts{grid-column:2;justify-content:flex-start} }
 </style>
 </head>
-<body>
-<header class="bar">
-  <nav class="crumbs"><a class="wordmark" href="/dashboard">Facturador FL</a><span aria-hidden="true">/</span><b>Mis tareas</b></nav>
-  <span class="crumbs" id="navUser"></span>
-</header>
+<body data-page="tasks" data-title="Tareas">
+<div class="app">
+  <aside id="side"></aside>
+  <div class="main">
+    <header id="topbar"></header>
+    <main class="content">
+      <div class="page-head">
+        <div><h1>Tareas</h1><p>Pendientes y recordatorios; lo que vence pronto aparece arriba en color.</p></div>
+        <div class="page-actions"><button class="btn" id="btnNew"><i data-ico="plus"></i> Nueva tarea</button></div>
+      </div>
 
-<main class="wrap">
-  <section class="page-head">
-    <div>
-      <h1>Pendientes y recordatorios</h1>
-      <p class="lead">Lo que vence pronto aparece arriba, marcado en color.</p>
-    </div>
-    <button class="btn" id="btnNew">Nueva tarea</button>
-  </section>
+      <!-- Recordatorios urgentes (vencidas, hoy, mañana) -->
+      <div id="remindersBar" aria-live="polite"></div>
 
-  <!-- Recordatorios urgentes (vencidas, hoy, mañana) -->
-  <div id="remindersBar" aria-live="polite"></div>
+      <div class="kpis">
+        <div class="kpi is-dark"><div><small>Total</small><b id="stTotal">0</b></div><span class="kpi-ico"><i data-ico="tasks"></i></span></div>
+        <div class="kpi warn"><div><small>Pendientes</small><b id="stPending">0</b></div><span class="kpi-ico"><i data-ico="clock"></i></span></div>
+        <div class="kpi ok"><div><small>Completadas</small><b id="stDone">0</b></div><span class="kpi-ico"><i data-ico="ok"></i></span></div>
+        <div class="kpi bad"><div><small>Vencidas</small><b id="stOverdue">0</b></div><span class="kpi-ico"><i data-ico="alert"></i></span></div>
+      </div>
 
-  <!-- Cifras -->
-  <div class="kpis">
-    <div class="kpi"><b id="stTotal">0</b><span>Total</span></div>
-    <div class="kpi warn"><b id="stPending">0</b><span>Pendientes</span></div>
-    <div class="kpi ok"><b id="stDone">0</b><span>Completadas</span></div>
-    <div class="kpi bad"><b id="stOverdue">0</b><span>Vencidas</span></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Lista de tareas</h2>
+          <!-- clase filter-btn y data-f se mantienen para la lógica -->
+          <div class="seg" role="group" aria-label="Filtrar tareas">
+            <button class="filter-btn active" data-f="">Todas</button>
+            <button class="filter-btn" data-f="pendiente">Pendientes</button>
+            <button class="filter-btn" data-f="completada">Completadas</button>
+          </div>
+        </div>
+        <div id="tasksGrid"></div>
+      </div>
+    </main>
   </div>
-
-  <!-- Filtros (clase filter-btn y data-f se mantienen para la lógica) -->
-  <div class="toolbar">
-    <div class="seg" role="group" aria-label="Filtrar tareas">
-      <button class="filter-btn active" data-f="">Todas</button>
-      <button class="filter-btn" data-f="pendiente">Pendientes</button>
-      <button class="filter-btn" data-f="completada">Completadas</button>
-    </div>
-  </div>
-
-  <div class="tasks" id="tasksGrid"></div>
-</main>
-
-<footer class="site-foot">
-  <span>© 2026 Felix Linares</span>
-  <a href="https://wa.me/573183979833" target="_blank" rel="noopener">Soporte por WhatsApp · 318 397 9833</a>
-</footer>
+</div>
 
 <!-- Modal de tarea -->
 <div class="overlay" id="overlay"><div class="dialog" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-  <h3 id="modalTitle">Nueva tarea</h3>
-  <div class="field"><label for="mTitle">Título</label><input id="mTitle" placeholder="Ej: Revisar facturas del mes"></div>
-  <div class="field"><label for="mDesc">Descripción</label><textarea id="mDesc" placeholder="Detalles adicionales…"></textarea></div>
-  <div class="row2">
-    <div class="field"><label for="mDue">Fecha límite</label><input id="mDue" type="date"></div>
-    <div class="field"><label for="mReminder">Recordatorio</label><input id="mReminder" type="date"></div>
+  <div class="dialog-head"><span class="dialog-ico"><i data-ico="tasks"></i></span><h3 id="modalTitle">Nueva tarea</h3></div>
+  <div class="dialog-body">
+    <div class="field"><label for="mTitle">Título</label><input id="mTitle" placeholder="Ej: Revisar facturas del mes"></div>
+    <div class="field"><label for="mDesc">Descripción</label><textarea id="mDesc" placeholder="Detalles adicionales…"></textarea></div>
+    <div class="row2">
+      <div class="field"><label for="mDue">Fecha límite</label><input id="mDue" type="date"></div>
+      <div class="field"><label for="mReminder">Recordatorio</label><input id="mReminder" type="date"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="mPriority">Prioridad</label>
+        <select id="mPriority"><option value="baja">Baja</option><option value="normal" selected>Normal</option><option value="alta">Alta</option></select></div>
+      <div class="field"><label for="mCategory">Categoría</label>
+        <select id="mCategory">
+          <option value="general">General</option><option value="trabajo">Trabajo</option><option value="personal">Personal</option>
+          <option value="urgente">Urgente</option><option value="facturacion">Facturación</option><option value="medico">Médico</option>
+        </select></div>
+    </div>
   </div>
-  <div class="row2">
-    <div class="field"><label for="mPriority">Prioridad</label>
-      <select id="mPriority"><option value="baja">Baja</option><option value="normal" selected>Normal</option><option value="alta">Alta</option></select></div>
-    <div class="field"><label for="mCategory">Categoría</label>
-      <select id="mCategory">
-        <option value="general">General</option><option value="trabajo">Trabajo</option><option value="personal">Personal</option>
-        <option value="urgente">Urgente</option><option value="facturacion">Facturación</option><option value="medico">Médico</option>
-      </select></div>
-  </div>
-  <div class="acts"><button class="btn btn-ghost" id="btnCancel">Cancelar</button><button class="btn" id="btnSave">Guardar</button></div>
+  <div class="dialog-foot"><button class="btn btn-sec" id="btnCancel">Cancelar</button><button class="btn" id="btnSave">Guardar</button></div>
 </div></div>
 
+<script src="/shell.js"></script>
 <script>
   // ── Sesión ───────────────────────────────────────────────────────────────
   const token = localStorage.getItem("token");
   const user  = JSON.parse(localStorage.getItem("user") || "null");
   if (!token || !user) { window.location.href = "/"; }
-  document.getElementById("navUser").textContent = user.name || user.username;
   const AUTH = { Authorization: `Bearer ${token}` };
   const API  = "/api/tasks";
   const $    = id => document.getElementById(id);
@@ -128,11 +115,8 @@
   const CAT_LABEL = {general:"General",trabajo:"Trabajo",personal:"Personal",urgente:"Urgente",facturacion:"Facturación",medico:"Médico"};
   const PRIO_LABEL = {alta:"Prioridad alta",normal:"Prioridad normal",baja:"Prioridad baja"};
 
-  // Aviso breve (err = rojo, ok = verde)
-  function toast(msg, kind="") {
-    const d=document.createElement("div"); d.className="toast"+(kind?" "+kind:""); d.setAttribute("role","status"); d.textContent=msg;
-    document.body.appendChild(d); setTimeout(()=>d.remove(),2800);
-  }
+  // Aviso breve (err = rojo; por defecto verde)
+  const toast = (msg, kind="") => window.FL.toast(msg, kind === "ok" ? "" : kind);
   function openModal(){ $("overlay").classList.add("show"); $("mTitle").focus(); }
   function closeModal(){ $("overlay").classList.remove("show"); }
 
@@ -154,7 +138,7 @@
         const msg=r.alert_type==="vencida"?`Vencida el ${fmtDate(r.due_date)}`:r.alert_type==="hoy"?"Vence hoy":"Vence mañana";
         const div=document.createElement("div");
         div.className=`reminder ${r.alert_type==="vencida"?"vencida":""}`;
-        div.innerHTML=`<b>${esc(r.title)}</b><span>${esc(msg)}</span>`;
+        div.innerHTML=`${window.FL.icon(r.alert_type==="vencida"?"alert":"clock")}<b>${esc(r.title)}</b><span>${esc(msg)}</span>`;
         bar.appendChild(div);
       });
     } catch (e) { console.error("Recordatorios falló:", e); }
@@ -188,7 +172,7 @@
   function renderTasks(tasks) {
     const grid=$("tasksGrid"); grid.innerHTML="";
     if (!tasks.length) {
-      grid.innerHTML=`<div class="empty"><b>${activeFilter==="completada"?"Nada completado todavía":"Sin tareas"}</b>
+      grid.innerHTML=`<div class="empty-box"><div class="empty-ico">${window.FL.icon("tasks")}</div><b>${activeFilter==="completada"?"Nada completado todavía":"Sin tareas"}</b>
         ${activeFilter==="completada"?"Cuando marques una tarea aparecerá aquí.":"Crea la primera con «Nueva tarea»."}</div>`;
       return;
     }
@@ -199,9 +183,9 @@
       const prio=["alta","baja"].includes(t.priority)?t.priority:"normal";
       let due="";
       if (t.due_date) {
-        const cls=done?"pill-muted":over?"pill-bad":today?"pill-warn":"pill-muted";
+        const cls=done?"":over?"bad":today?"warn":"";
         const label=over?`Vencida ${fmtDate(t.due_date)}`:today?"Vence hoy":`Vence ${fmtDate(t.due_date)}`;
-        due=`<span class="pill ${cls}">${esc(label)}</span>`;
+        due=`<span class="badge ${cls}">${window.FL.icon("calendar")} ${esc(label)}</span>`;
       }
       const row=document.createElement("article");
       row.className=`task p-${prio}${done?" done":""}`;
@@ -211,15 +195,15 @@
           <h3>${esc(t.title)}</h3>
           ${t.description?`<p class="desc">${esc(t.description)}</p>`:""}
           <div class="meta">
-            ${done?'<span class="pill pill-ok">Completada</span>':''}
+            ${done?'<span class="badge dot ok">Completada</span>':''}
             ${due}
-            <span class="pill pill-muted pill-plain">${esc(CAT_LABEL[t.category]||t.category||"General")}</span>
-            ${prio!=="normal"?`<span class="pill ${prio==="alta"?"pill-bad":"pill-ok"} pill-plain">${PRIO_LABEL[prio]}</span>`:""}
+            <span class="badge">${esc(CAT_LABEL[t.category]||t.category||"General")}</span>
+            ${prio!=="normal"?`<span class="badge ${prio==="alta"?"bad":"ok"}">${PRIO_LABEL[prio]}</span>`:""}
           </div>
         </div>
-        <div class="ops">
-          <button class="btn-text ta-edit" data-id="${esc(t.id)}">Editar</button>
-          <button class="btn-text del ta-del" data-id="${esc(t.id)}">Eliminar</button>
+        <div class="row-acts">
+          <button class="icon-btn ta-edit" data-id="${esc(t.id)}" title="Editar" aria-label="Editar">${window.FL.icon("pen")}</button>
+          <button class="icon-btn del ta-del" data-id="${esc(t.id)}" title="Eliminar" aria-label="Eliminar">${window.FL.icon("trash")}</button>
         </div>`;
       grid.appendChild(row);
     });

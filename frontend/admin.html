@@ -3,78 +3,70 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Administración · Facturador FL</title>
-<link rel="stylesheet" href="/ui.css">
+<title>Usuarios · Facturador FL</title>
+<link rel="stylesheet" href="/app.css">
 <style>
-  /* Columna de acciones: enlaces de texto alineados */
-  .acts-cell{white-space:nowrap}
-  .tag-me{margin-left:8px;font-size:12px;color:var(--warn);font-family:var(--sans)}
-  .td-name small{font-family:var(--sans)}
-  @media (max-width:640px){
-    #usersTable th:nth-child(5),#usersTable td:nth-child(5){display:none}
-  }
+  .tag-me{margin-left:6px;font-size:11.5px;font-weight:600;color:var(--clin)}
+  @media (max-width:640px){ #usersTable th:nth-child(5),#usersTable td:nth-child(5),#usersTable th:nth-child(4),#usersTable td:nth-child(4){display:none} }
 </style>
 </head>
-<body>
-<header class="bar">
-  <nav class="crumbs"><a class="wordmark" href="/dashboard">Facturador FL</a><span aria-hidden="true">/</span><b>Administración</b></nav>
-  <a class="btn btn-ghost btn-sm" href="/dashboard">Volver al panel</a>
-</header>
+<body data-page="admin" data-title="Usuarios">
+<div class="app">
+  <aside id="side"></aside>
+  <div class="main">
+    <header id="topbar"></header>
+    <main class="content">
+      <div class="page-head">
+        <div><h1>Usuarios y permisos</h1><p>Quién entra al sistema, con qué rol y a qué módulos.</p></div>
+        <div class="page-actions"><button class="btn" id="btnNewUser"><i data-ico="userPlus"></i> Nuevo usuario</button></div>
+      </div>
 
-<main class="wrap">
-  <!-- Encabezado con acción principal -->
-  <section class="page-head">
-    <div>
-      <h1>Usuarios y permisos</h1>
-      <p class="lead">Quién entra al sistema, con qué rol y a qué módulos.</p>
-    </div>
-    <button class="btn" id="btnNewUser">Nuevo usuario</button>
-  </section>
+      <!-- Cifras: total, activos (verde), bloqueados (rojo) -->
+      <div class="kpis">
+        <div class="kpi is-dark"><div><small>Total usuarios</small><b id="statTotal">–</b></div><span class="kpi-ico"><i data-ico="users"></i></span></div>
+        <div class="kpi ok"><div><small>Activos</small><b id="statActive">–</b></div><span class="kpi-ico"><i data-ico="ok"></i></span></div>
+        <div class="kpi bad"><div><small>Bloqueados</small><b id="statBlocked">–</b></div><span class="kpi-ico"><i data-ico="lock"></i></span></div>
+      </div>
 
-  <!-- Cifras: total, activos (verde), bloqueados (rojo) -->
-  <div class="kpis">
-    <div class="kpi"><b id="statTotal">–</b><span>Total usuarios</span></div>
-    <div class="kpi ok"><b id="statActive">–</b><span>Activos</span></div>
-    <div class="kpi bad"><b id="statBlocked">–</b><span>Bloqueados</span></div>
+      <div class="card">
+        <div class="card-head"><h2>Usuarios registrados</h2></div>
+        <div class="table-wrap">
+          <table id="usersTable">
+            <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Módulos</th><th>Creado</th><th class="r">Acciones</th></tr></thead>
+            <tbody id="usersTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
   </div>
+</div>
 
-  <div class="table-wrap" style="margin-top:32px">
-    <table id="usersTable">
-      <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Módulos</th><th>Creado</th><th>Acciones</th></tr></thead>
-      <tbody id="usersTbody"></tbody>
-    </table>
-  </div>
-</main>
-
-<footer class="site-foot">
-  <span>© 2026 Felix Linares</span>
-  <a href="https://wa.me/573183979833" target="_blank" rel="noopener">Soporte por WhatsApp · 318 397 9833</a>
-</footer>
-
-<!-- Modal crear/editar (fondo y cuadro animan juntos) -->
+<!-- Modal crear/editar -->
 <div class="overlay" id="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-  <h3 id="modalTitle">Nuevo usuario</h3>
-  <div class="field"><label for="mName">Nombre completo</label><input id="mName" placeholder="Ej: Dr. Pérez García"></div>
-  <div class="field"><label for="mUsername">Usuario</label><input id="mUsername" placeholder="usuario123" autocomplete="off"></div>
-  <div class="field">
-    <label for="mPassword">Contraseña <span id="pwdHint" class="hint">(vacío = no cambiar)</span></label>
-    <input id="mPassword" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
-  </div>
-  <div class="field">
-    <label for="mRole">Rol</label>
-    <select id="mRole"><option value="user">Usuario</option><option value="admin">Administrador</option></select>
-  </div>
-  <div class="field" style="margin-bottom:0">
-    <label>Módulos permitidos</label>
-    <div class="checks">
-      <label class="check"><input type="checkbox" id="mMedical" value="medical"><span class="box"></span>Facturador médico</label>
-      <label class="check"><input type="checkbox" id="mPersonal" value="personal"><span class="box"></span>Facturador personal</label>
+  <div class="dialog-head"><span class="dialog-ico"><i data-ico="userPlus"></i></span><h3 id="modalTitle">Nuevo usuario</h3></div>
+  <div class="dialog-body">
+    <div class="field"><label for="mName">Nombre completo</label><input id="mName" placeholder="Ej: Dr. Pérez García"></div>
+    <div class="row2">
+      <div class="field"><label for="mUsername">Usuario</label><input id="mUsername" placeholder="usuario123" autocomplete="off"></div>
+      <div class="field"><label for="mRole">Rol</label>
+        <select id="mRole"><option value="user">Usuario</option><option value="admin">Administrador</option></select></div>
+    </div>
+    <div class="field">
+      <label for="mPassword">Contraseña <span id="pwdHint" class="hint">(vacío = no cambiar)</span></label>
+      <input id="mPassword" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+    </div>
+    <div class="field" style="margin-bottom:4px">
+      <span class="lbl">Módulos permitidos</span>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="mMedical" value="medical"><span class="box"></span>Facturación médica</label>
+        <label class="check"><input type="checkbox" id="mPersonal" value="personal"><span class="box"></span>Facturación personal</label>
+      </div>
     </div>
   </div>
-  <div class="acts"><button class="btn btn-ghost" id="btnModalCancel">Cancelar</button><button class="btn" id="btnModalSave">Guardar</button></div>
+  <div class="dialog-foot"><button class="btn btn-sec" id="btnModalCancel">Cancelar</button><button class="btn" id="btnModalSave">Guardar</button></div>
 </div></div>
 
+<script src="/shell.js"></script>
 <script>
   // ── Sesión: solo administradores ─────────────────────────────────────────
   const token = localStorage.getItem("token");
@@ -90,12 +82,8 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const MOD_LABEL = { medical:"Médico", personal:"Personal", tasks:"Tareas" };
 
-  // Aviso breve abajo a la derecha (err = rojo, ok = verde)
-  function toast(msg, kind="") {
-    const d = document.createElement("div");
-    d.className = "toast" + (kind ? " " + kind : ""); d.setAttribute("role","status"); d.textContent = msg;
-    document.body.appendChild(d); setTimeout(() => d.remove(), 2800);
-  }
+  // Aviso breve (err = rojo; por defecto verde)
+  const toast = (msg, kind="") => window.FL.toast(msg, kind === "ok" ? "" : kind);
   // Filas fantasma mientras carga
   function skeleton(tb, cols){ tb.innerHTML = Array(3).fill(`<tr class="skel">${"<td><div></div></td>".repeat(cols)}</tr>`).join(""); }
   function openModal(){ $("overlay").classList.add("show"); $("mName").focus(); }
@@ -124,25 +112,26 @@
   function renderTable() {
     const tb = $("usersTbody");
     tb.innerHTML = "";
-    if (!users.length) { tb.innerHTML = `<tr><td colspan="6" class="td-empty">No hay usuarios.</td></tr>`; return; }
+    if (!users.length) { tb.innerHTML = `<tr class="empty"><td colspan="6">No hay usuarios.</td></tr>`; return; }
     users.forEach(u => {
       const isMe = u.id === me.id;
       const d = u.created ? new Date(u.created) : null;
       const created = d && !isNaN(d) ? d.toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}) : "—";
-      const mods = (u.modules||[]).map(m => `<span class="pill pill-muted pill-plain">${esc(MOD_LABEL[m]||m)}</span>`).join(" ");
+      const mods = (u.modules||[]).map(m => `<span class="badge">${esc(MOD_LABEL[m]||m)}</span>`).join(" ");
       const tr = document.createElement("tr");
+      const I = window.FL.icon;
       tr.innerHTML = `
-        <td><div class="who-cell"><span class="avatar">${esc((u.name||"?")[0].toUpperCase())}</span>
-          <div class="td-name">${esc(u.name)}${isMe?'<span class="tag-me">(tú)</span>':''}<small>@${esc(u.username)}</small></div></div></td>
-        <td>${u.role==="admin" ? '<span class="pill pill-warn pill-plain">Administrador</span>' : '<span class="pill pill-muted pill-plain">Usuario</span>'}</td>
-        <td>${u.active ? '<span class="pill pill-ok">Activo</span>' : '<span class="pill pill-bad">Bloqueado</span>'}</td>
+        <td><div class="who"><span class="avatar">${esc((u.name||"?")[0].toUpperCase())}</span>
+          <div><b>${esc(u.name)}${isMe?'<span class="tag-me">(tú)</span>':''}</b><small>@${esc(u.username)}</small></div></div></td>
+        <td>${u.role==="admin" ? '<span class="badge clin">Administrador</span>' : '<span class="badge">Usuario</span>'}</td>
+        <td>${u.active ? '<span class="badge dot ok">Activo</span>' : '<span class="badge dot bad">Bloqueado</span>'}</td>
         <td>${mods || '<span class="muted">—</span>'}</td>
-        <td class="td-id">${esc(created)}</td>
-        <td class="acts-cell">
-          <button class="btn-text btn-edit" data-id="${esc(u.id)}">Editar</button>
-          ${!isMe ? `<button class="btn-text btn-toggle" data-id="${esc(u.id)}">${u.active?'Bloquear':'Activar'}</button>
-            ${u.username!=='admin' ? `<button class="btn-text del btn-del-u" data-id="${esc(u.id)}">Eliminar</button>` : ''}` : ''}
-        </td>`;
+        <td class="muted num" style="font-size:13px">${esc(created)}</td>
+        <td><div class="row-acts">
+          <button class="icon-btn btn-edit" data-id="${esc(u.id)}" title="Editar" aria-label="Editar">${I("pen")}</button>
+          ${!isMe ? `<button class="icon-btn btn-toggle" data-id="${esc(u.id)}" title="${u.active?'Bloquear':'Activar'}" aria-label="${u.active?'Bloquear':'Activar'}">${I(u.active?"lock":"unlock")}</button>
+            ${u.username!=='admin' ? `<button class="icon-btn del btn-del-u" data-id="${esc(u.id)}" title="Eliminar" aria-label="Eliminar">${I("trash")}</button>` : ''}` : ''}
+        </div></td>`;
       tb.appendChild(tr);
     });
     // Eventos de cada fila

@@ -3,77 +3,63 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Historial de sesiones · Facturador FL</title>
-<link rel="stylesheet" href="/ui.css">
+<title>Sesiones · Facturador FL</title>
+<link rel="stylesheet" href="/app.css">
 <style>
-  .search{width:min(320px,100%)}
-  .td-device{color:var(--muted);font-size:14px;max-width:260px}
-  .td-ip,.td-date{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;white-space:nowrap}
-  .td-name{font-size:19px}
-  /* Tarjetas para móvil: se muestran en lugar de la tabla */
-  .log-cards{display:none;border-top:1px solid var(--ink)}
-  .log-card{padding:16px 0;border-bottom:1px solid var(--rule)}
+  .td-device{color:var(--muted);font-size:13px;max-width:240px}
+  .td-ip,.td-date{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
+  /* Tarjetas para celular en lugar de la tabla */
+  .log-cards{display:none}
+  .log-card{padding:12px 16px;border-bottom:1px solid #efece5}
+  .log-card:last-child{border-bottom:0}
   .lc-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-  .lc-meta{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-  @media (max-width:720px){
-    .table-wrap{display:none}
-    .log-cards{display:block}
-    .toolbar .search{width:100%}
-  }
+  .lc-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+  @media (max-width:760px){ .table-wrap{display:none} .log-cards{display:block} }
 </style>
 </head>
-<body>
-<header class="bar">
-  <nav class="crumbs"><a class="wordmark" href="/dashboard">Facturador FL</a><span aria-hidden="true">/</span><b>Historial de sesiones</b></nav>
-  <button class="btn btn-ghost btn-sm" onclick="loadLogs()">Actualizar</button>
-</header>
+<body data-page="logs" data-title="Sesiones">
+<div class="app">
+  <aside id="side"></aside>
+  <div class="main">
+    <header id="topbar"></header>
+    <main class="content">
+      <div class="page-head">
+        <div><h1>Historial de sesiones</h1><p>Accesos, intentos fallidos y cierres de sesión, del más reciente al más antiguo.</p></div>
+        <div class="page-actions"><button class="btn btn-sec" onclick="loadLogs()"><i data-ico="refresh"></i> Actualizar</button></div>
+      </div>
 
-<main class="wrap">
-  <section class="page-head">
-    <div>
-      <h1>Quién entró y cuándo</h1>
-      <p class="lead">Accesos, intentos fallidos y cierres de sesión, del más reciente al más antiguo.</p>
-    </div>
-  </section>
+      <div class="kpis">
+        <div class="kpi ok"><div><small>Exitosos</small><b id="stExito">0</b></div><span class="kpi-ico"><i data-ico="ok"></i></span></div>
+        <div class="kpi bad"><div><small>Fallidos</small><b id="stFallido">0</b></div><span class="kpi-ico"><i data-ico="bad"></i></span></div>
+        <div class="kpi"><div><small>Cierres</small><b id="stCierre">0</b></div><span class="kpi-ico"><i data-ico="logout"></i></span></div>
+        <div class="kpi warn"><div><small>Bloqueados</small><b id="stBloq">0</b></div><span class="kpi-ico"><i data-ico="lock"></i></span></div>
+      </div>
 
-  <!-- Cifras por estado -->
-  <div class="kpis">
-    <div class="kpi ok"><b id="stExito">0</b><span>Exitosos</span></div>
-    <div class="kpi bad"><b id="stFallido">0</b><span>Fallidos</span></div>
-    <div class="kpi"><b id="stCierre">0</b><span>Cierres</span></div>
-    <div class="kpi warn"><b id="stBloq">0</b><span>Bloqueados</span></div>
+      <div class="card">
+        <div class="card-head">
+          <!-- filter-btn / data-f / searchInput sin cambios -->
+          <div class="seg" role="group" aria-label="Filtrar por estado">
+            <button class="filter-btn active" data-f="">Todos</button>
+            <button class="filter-btn" data-f="exitoso">Exitosos</button>
+            <button class="filter-btn" data-f="fallido">Fallidos</button>
+            <button class="filter-btn" data-f="cierre">Cierres</button>
+            <button class="filter-btn" data-f="bloqueado">Bloqueados</button>
+          </div>
+          <div class="search"><i data-ico="search"></i><input id="searchInput" class="inp" placeholder="Buscar usuario…" aria-label="Buscar usuario"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Usuario</th><th>Estado</th><th>Dispositivo</th><th>IP</th><th>Fecha y hora</th></tr></thead>
+            <tbody id="logTbody"></tbody>
+          </table>
+        </div>
+        <div class="log-cards" id="logCards"></div>
+      </div>
+    </main>
   </div>
+</div>
 
-  <!-- Filtros y búsqueda (filter-btn / data-f / searchInput sin cambios) -->
-  <div class="toolbar">
-    <div class="seg" role="group" aria-label="Filtrar por estado">
-      <button class="filter-btn active" data-f="">Todos</button>
-      <button class="filter-btn" data-f="exitoso">Exitosos</button>
-      <button class="filter-btn" data-f="fallido">Fallidos</button>
-      <button class="filter-btn" data-f="cierre">Cierres</button>
-      <button class="filter-btn" data-f="bloqueado">Bloqueados</button>
-    </div>
-    <input id="searchInput" class="in search" placeholder="Buscar usuario…" aria-label="Buscar usuario">
-  </div>
-
-  <!-- Tabla (escritorio) -->
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Usuario</th><th>Estado</th><th>Dispositivo</th><th>IP</th><th>Fecha y hora</th></tr></thead>
-      <tbody id="logTbody"></tbody>
-    </table>
-  </div>
-
-  <!-- Tarjetas (móvil) -->
-  <div class="log-cards" id="logCards"></div>
-</main>
-
-<footer class="site-foot">
-  <span>© 2026 Felix Linares</span>
-  <a href="https://wa.me/573183979833" target="_blank" rel="noopener">Soporte por WhatsApp · 318 397 9833</a>
-</footer>
-
+<script src="/shell.js"></script>
 <script>
   // ── Sesión ───────────────────────────────────────────────────────────────
   const token = localStorage.getItem("token");
@@ -89,12 +75,12 @@
 
   // Estado → etiqueta con color (verde éxito, rojo fallo, ámbar bloqueo)
   const ST = {
-    exitoso:  ["pill-ok","Exitoso"],
-    fallido:  ["pill-bad","Fallido"],
-    cierre:   ["pill-muted","Cierre"],
-    bloqueado:["pill-warn","Bloqueado"]
+    exitoso:  ["ok","Exitoso"],
+    fallido:  ["bad","Fallido"],
+    cierre:   ["","Cierre"],
+    bloqueado:["warn","Bloqueado"]
   };
-  const pill = s => { const [c,l] = ST[s] || ["pill-muted", s]; return `<span class="pill ${c}">${esc(l)}</span>`; };
+  const pill = s => { const [c,l] = ST[s] || ["", s]; return `<span class="badge dot ${c}">${esc(l)}</span>`; };
 
   function fmtDate(d){
     const dt=new Date(d);
@@ -116,7 +102,7 @@
       applyFilters();
     } catch (e) {
       console.error("No se pudo cargar el historial:", e);
-      $("logTbody").innerHTML = `<tr><td colspan="5" class="td-empty">No se pudo conectar con el servidor.</td></tr>`;
+      $("logTbody").innerHTML = `<tr class="empty"><td colspan="5">No se pudo conectar con el servidor.</td></tr>`;
     }
   }
 
@@ -132,13 +118,13 @@
     const tb=$("logTbody"); tb.innerHTML="";
     const cards=$("logCards"); cards.innerHTML="";
     if(!logs.length){
-      tb.innerHTML=`<tr><td colspan="5" class="td-empty">No hay registros con este filtro.</td></tr>`;
-      cards.innerHTML=`<p class="td-empty">No hay registros con este filtro.</p>`;
+      tb.innerHTML=`<tr class="empty"><td colspan="5">No hay registros con este filtro.</td></tr>`;
+      cards.innerHTML=`<div class="empty-box">No hay registros con este filtro.</div>`;
       return;
     }
     logs.forEach(l=>{
-      const who = `<div class="who-cell"><span class="avatar">${esc((l.name||"?")[0].toUpperCase())}</span>
-        <div class="td-name">${esc(l.name)}<small>@${esc(l.username)}</small></div></div>`;
+      const who = `<div class="who"><span class="avatar">${esc((l.name||"?")[0].toUpperCase())}</span>
+        <div><b>${esc(l.name)}</b><small>@${esc(l.username)}</small></div></div>`;
       const tr=document.createElement("tr");
       tr.innerHTML=`<td>${who}</td><td>${pill(l.status)}</td>
         <td class="td-device">${esc(l.device||"—")}</td><td class="td-ip">${esc(l.ip||"—")}</td>

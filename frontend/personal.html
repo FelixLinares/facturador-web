@@ -3,182 +3,152 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Facturador personal · Facturador FL</title>
-<link rel="stylesheet" href="/ui.css">
+<title>Facturación personal · Facturador FL</title>
+<link rel="stylesheet" href="/app.css">
 <style>
-  /* Pantalla dividida: lista de facturas | formulario */
-  .split{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.4fr);gap:48px;align-items:start}
-  .list-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
-  .list-head h2{font-size:34px}
-  .panel-left{position:sticky;top:24px}
-  #invoiceList{max-height:calc(100vh - 160px);overflow:auto}
-
-  /* Tarjeta de factura en la lista; la seleccionada queda marcada */
-  .inv-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:16px 12px;
-    border:0;border-bottom:1px solid var(--rule);border-left:3px solid transparent;background:none;color:var(--ink);
-    text-align:left;font:inherit;cursor:pointer;transition:background 150ms ease-out,border-color 150ms ease-out}
-  .inv-card:hover{background:var(--accent-soft)}
-  .inv-card.selected{background:var(--accent-soft);border-left-color:var(--ink)}
-  .inv-card h4{margin:0;font:400 22px/1.15 var(--serif)}
-  .inv-card .cli{grid-column:1;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .inv-card .amt{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
-  .inv-card .dt{text-align:right;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  /* Dos paneles: lista de facturas | formulario */
+  .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
+  .list-card{position:sticky;top:72px}
+  #invoiceList{max-height:calc(100vh - 190px);overflow:auto}
+  /* Factura en la lista; la seleccionada queda marcada con borde clínico */
+  .inv-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;padding:12px 14px;border:0;border-bottom:1px solid #efece5;
+    border-left:3px solid transparent;background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer;transition:background-color 150ms ease-out}
+  .inv-card:hover{background:#faf9f4}
+  .inv-card.selected{background:var(--clin-soft);border-left-color:var(--clin)}
+  .inv-card h4{font-size:13.5px;font-weight:700;font-family:var(--mono)}
+  .inv-card .amt{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:13.5px}
+  .inv-card .cli{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .inv-card .dt{text-align:right;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
   .inv-card .st{grid-column:1/-1;margin-top:6px}
-  .empty{padding:48px 8px;color:var(--muted);text-align:center}
-  .empty b{display:block;font:400 28px/1.1 var(--serif);color:var(--ink);margin-bottom:6px}
-
-  /* Formulario tipo documento */
-  .doc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
-  .doc-head h2{font-size:clamp(34px,4vw,52px)}
-  .sec{margin:32px 0 16px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-
-  /* Ítems: descripción, cantidad, valor unitario, total */
-  .items-header,.item-row{display:grid;grid-template-columns:minmax(0,1fr) 72px 130px 140px 32px;gap:12px;align-items:center}
-  .items-header{padding-bottom:6px;border-bottom:2px solid var(--ink);font-size:13px;color:var(--muted)}
-  .items-header span:nth-child(n+2){text-align:right}
-  .item-row{padding:6px 0;border-bottom:1px solid var(--rule)}
-  .item-row input{width:100%;height:40px;padding:0 6px;border:0;border-bottom:1px solid transparent;background:transparent;color:var(--ink);font:16px var(--sans)}
-  .item-row input:hover{border-bottom-color:var(--rule)}
-  .item-row input:focus-visible{outline:none;background:var(--accent-soft);border-bottom-color:var(--ink)}
+  /* Ítems */
+  .items-header,.item-row{display:grid;grid-template-columns:minmax(0,1fr) 80px 140px 130px 34px;gap:8px;align-items:center}
+  .items-header{padding:8px 10px;border-radius:8px;background:var(--head);font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+  .items-header span:nth-child(n+2):not(:last-child){text-align:right}
+  .item-row{padding:6px 0;border-bottom:1px solid #efece5}
+  .item-row input{width:100%;height:36px;padding:0 10px;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-size:13.5px}
+  .item-row input:focus{outline:none;border-color:var(--clin);box-shadow:0 0 0 3px rgba(15,118,110,.14)}
   .item-row input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
-  .item-row .it-total{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
   .it-f{display:block}.it-f span{display:none}
-  .btn-del-item{width:32px;height:32px;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;border-radius:2px}
-  .btn-del-item:hover{color:var(--danger);background:var(--danger-soft)}
-  #btnAddItem{margin-top:12px}
-
+  .it-total{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;padding-right:4px}
+  .btn-del-item{width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--faint);font-size:18px;cursor:pointer}
+  .btn-del-item:hover{background:var(--bad-soft);color:var(--bad)}
   /* Totales */
-  .total-box{margin:28px 0 8px auto;max-width:360px}
-  .total-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--rule)}
-  .total-row #fTax{width:56px;height:30px;padding:0 4px;margin:0 4px;border:0;border-bottom:1.5px solid var(--ink);background:transparent;color:var(--ink);font:15px var(--sans);text-align:right}
-  .total-row.grand{border-bottom:2px solid var(--ink);padding-top:14px}
-  .total-row.grand span{font:400 34px/1 var(--serif)}
-  .total-row.grand span:first-child{font:500 14px var(--sans);letter-spacing:.06em}
-
-  /* Estado elegido con color (verde pagada, ámbar pendiente, rojo vencida) */
-  #fStatus.s-pagada{color:var(--ok);background-color:var(--ok-soft)}
-  #fStatus.s-pendiente{color:var(--warn);background-color:var(--warn-soft)}
-  #fStatus.s-vencida{color:var(--danger);background-color:var(--danger-soft)}
-
-  .form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  #dlSection{margin-top:28px;padding-top:20px;border-top:1px solid var(--ink)}
-  #dlSection .lbl{margin-bottom:12px;font-size:14px;color:var(--muted)}
-  #dlSection .lbl b{color:var(--ink);font-weight:500}
+  .total-box{margin:14px 0 0 auto;max-width:340px;padding:12px 14px;border-radius:var(--r-lg);background:var(--surface-2);border:1px solid var(--border)}
+  .total-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;font-size:13.5px;font-variant-numeric:tabular-nums}
+  .total-row #fTax{width:56px;height:30px;padding:0 6px;margin:0 4px;border:1.5px solid var(--border);border-radius:6px;text-align:right;font-size:13px}
+  .total-row.grand{margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--carbon);color:#fffefa}
+  .total-row.grand span:last-child{font-size:19px;font-weight:800}
+  .total-row.grand span:first-child{font-size:11px;font-weight:700;letter-spacing:.06em}
+  /* Estado con color (verde pagada, ámbar pendiente, rojo vencida) */
+  #fStatus.s-pagada{color:var(--ok);background-color:var(--ok-soft);border-color:#9fd3b0}
+  #fStatus.s-pendiente{color:var(--warn);background-color:var(--warn-soft);border-color:#ecd39b}
+  #fStatus.s-vencida{color:var(--bad);background-color:var(--bad-soft);border-color:#f1c9c4}
+  .form-actions{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;border-top:1px solid var(--border)}
+  #dlSection{padding:14px 16px;border-top:1px solid var(--border);background:var(--surface-2);border-radius:0 0 var(--r-lg) var(--r-lg)}
+  #dlSection .lbl{display:block;margin-bottom:10px}
   .dl-btns{display:flex;flex-wrap:wrap;gap:8px}
-
-  @media (max-width:900px){
-    .split{grid-template-columns:1fr;gap:40px}
-    .panel-left{position:static}
-    #invoiceList{max-height:none}
-  }
+  @media (max-width:980px){ .split{grid-template-columns:1fr} .list-card{position:static} #invoiceList{max-height:320px} }
   @media (max-width:640px){
-    #navUser{display:none}
     .items-header{display:none}
-    .item-row{grid-template-columns:1fr 1fr 32px;gap:8px 12px;padding:14px 0}
-    .item-row input{border-bottom-color:var(--rule)}
-    .it-f span{display:block;font-size:12px;color:var(--muted)}
+    .item-row{grid-template-columns:1fr 1fr 34px;gap:8px;padding:12px 0}
+    .item-row input[data-f=desc]{grid-column:1/3}
+    .item-row .btn-del-item{grid-row:1;grid-column:3}
+    .it-f span{display:block;margin-bottom:4px;font-size:11.5px;font-weight:600;color:var(--muted)}
     .it-f input[type=number]{text-align:left}
     .item-row .it-total{grid-column:1/3;text-align:left}
-    .item-row .btn-del-item{grid-row:1;grid-column:3}
-    .item-row input[data-f=desc]{grid-column:1/3}
   }
 </style>
 </head>
-<body>
-<header class="bar">
-  <nav class="crumbs"><a class="wordmark" href="/dashboard">Facturador FL</a><span aria-hidden="true">/</span><b>Facturador personal</b></nav>
-  <span class="crumbs" id="navUser"></span>
-</header>
-
-<main class="wrap">
-  <div class="split">
-    <!-- Lista de facturas -->
-    <aside class="panel-left">
-      <div class="list-head">
-        <h2>Mis facturas</h2>
-        <button class="btn btn-sm" id="btnNew">Nueva</button>
-      </div>
-      <div id="invoiceList"></div>
-    </aside>
-
-    <!-- Formulario de factura -->
-    <section class="panel-right" id="formCard">
-      <div class="doc-head">
-        <h2 id="formTitle">Nueva factura</h2>
-        <span class="muted" style="font-size:14px">Valores en pesos colombianos</span>
+<body data-page="personal" data-title="Facturación personal">
+<div class="app">
+  <aside id="side"></aside>
+  <div class="main">
+    <header id="topbar"></header>
+    <main class="content">
+      <div class="page-head">
+        <div><h1>Facturación personal</h1><p>Facturas de servicios con IVA y estado de pago. Valores en pesos colombianos.</p></div>
+        <div class="page-actions"><button class="btn" id="btnNew"><i data-ico="plus"></i> Nueva factura</button></div>
       </div>
 
-      <div class="sec">Emisor</div>
-      <div class="field"><label for="fIssuerName">Tu nombre o empresa</label><input id="fIssuerName" placeholder="Ej: Carlos Pérez · Dev"></div>
-      <div class="row2">
-        <div class="field"><label for="fIssuerEmail">Correo</label><input id="fIssuerEmail" type="email" placeholder="tu@email.com"></div>
-        <div class="field"><label for="fIssuerPhone">Teléfono</label><input id="fIssuerPhone" placeholder="+57 300…"></div>
-      </div>
-      <div class="field"><label for="fIssuerAddress">Dirección</label><input id="fIssuerAddress" placeholder="Ciudad, país"></div>
+      <div class="split">
+        <!-- Lista de facturas -->
+        <section class="card list-card">
+          <div class="card-head"><h2>Mis facturas</h2></div>
+          <div id="invoiceList"></div>
+        </section>
 
-      <div class="sec">Cliente</div>
-      <div class="field"><label for="fClientName">Nombre del cliente</label><input id="fClientName" placeholder="Nombre completo"></div>
-      <div class="row2">
-        <div class="field"><label for="fClientCompany">Empresa</label><input id="fClientCompany" placeholder="Empresa S.A.S."></div>
-        <div class="field"><label for="fClientNit">NIT / CC</label><input id="fClientNit" placeholder="900.000.000-0"></div>
-      </div>
-      <div class="field"><label for="fClientEmail">Correo del cliente</label><input id="fClientEmail" type="email" placeholder="cliente@email.com"></div>
+        <!-- Formulario -->
+        <section class="card" id="formCard">
+          <div class="card-head"><h2 id="formTitle">Nueva factura</h2></div>
+          <div class="card-body">
+            <div class="sec-title">Emisor</div>
+            <div class="field"><label for="fIssuerName">Tu nombre o empresa</label><input id="fIssuerName" placeholder="Ej: Carlos Pérez · Dev"></div>
+            <div class="row2">
+              <div class="field"><label for="fIssuerEmail">Correo</label><input id="fIssuerEmail" type="email" placeholder="tu@email.com"></div>
+              <div class="field"><label for="fIssuerPhone">Teléfono</label><input id="fIssuerPhone" placeholder="+57 300…"></div>
+            </div>
+            <div class="field"><label for="fIssuerAddress">Dirección</label><input id="fIssuerAddress" placeholder="Ciudad, país"></div>
 
-      <div class="sec">Factura</div>
-      <div class="row2">
-        <div class="field"><label for="fNumber">Número</label><input id="fNumber" placeholder="INV-2026-001"></div>
-        <div class="field"><label for="fStatus">Estado</label>
-          <select id="fStatus"><option value="pendiente">Pendiente</option><option value="pagada">Pagada</option><option value="vencida">Vencida</option></select></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="fDate">Fecha</label><input id="fDate" type="date"></div>
-        <div class="field"><label for="fDueDate">Vence</label><input id="fDueDate" type="date"></div>
-      </div>
+            <div class="sec-title">Cliente</div>
+            <div class="row2">
+              <div class="field"><label for="fClientName">Nombre del cliente</label><input id="fClientName" placeholder="Nombre completo"></div>
+              <div class="field"><label for="fClientCompany">Empresa</label><input id="fClientCompany" placeholder="Empresa S.A.S."></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label for="fClientNit">NIT / CC</label><input id="fClientNit" class="mono" placeholder="900.000.000-0"></div>
+              <div class="field"><label for="fClientEmail">Correo del cliente</label><input id="fClientEmail" type="email" placeholder="cliente@email.com"></div>
+            </div>
 
-      <div class="sec">Ítems y servicios</div>
-      <div class="items-header"><span>Descripción</span><span>Cant.</span><span>Valor unit.</span><span>Total</span><span></span></div>
-      <div id="itemsContainer"></div>
-      <button class="btn btn-ghost btn-sm" id="btnAddItem">Agregar ítem</button>
+            <div class="sec-title">Factura</div>
+            <div class="row2">
+              <div class="field"><label for="fNumber">Número</label><input id="fNumber" class="mono" placeholder="INV-2026-001"></div>
+              <div class="field"><label for="fStatus">Estado</label>
+                <select id="fStatus"><option value="pendiente">Pendiente</option><option value="pagada">Pagada</option><option value="vencida">Vencida</option></select></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label for="fDate">Fecha</label><input id="fDate" type="date"></div>
+              <div class="field"><label for="fDueDate">Vence</label><input id="fDueDate" type="date"></div>
+            </div>
 
-      <div class="total-box" id="totalBox">
-        <div class="total-row"><span>Subtotal</span><span id="tSubtotal">$0</span></div>
-        <div class="total-row"><span>IVA <input id="fTax" type="number" min="0" max="100" value="0" aria-label="Porcentaje de IVA"> %</span><span id="tTax">$0</span></div>
-        <div class="total-row grand"><span>TOTAL</span><span id="tTotal">$0</span></div>
+            <div class="sec-title">Ítems y servicios</div>
+            <div class="items-header"><span>Descripción</span><span>Cant.</span><span>Valor unit.</span><span>Total</span><span></span></div>
+            <div id="itemsContainer"></div>
+            <button class="btn btn-sec btn-sm" id="btnAddItem" style="margin-top:10px"><i data-ico="plus"></i> Agregar ítem</button>
+
+            <div class="total-box" id="totalBox">
+              <div class="total-row"><span>Subtotal</span><span id="tSubtotal">$0</span></div>
+              <div class="total-row"><span>IVA <input id="fTax" type="number" min="0" max="100" value="0" aria-label="Porcentaje de IVA"> %</span><span id="tTax">$0</span></div>
+              <div class="total-row grand"><span>TOTAL</span><span id="tTotal">$0</span></div>
+            </div>
+
+            <div class="field" style="margin-top:16px;margin-bottom:0"><label for="fNotes">Notas y condiciones</label>
+              <textarea id="fNotes" placeholder="Ej: Pago a 30 días. Transferencia bancaria…"></textarea></div>
+          </div>
+          <div class="form-actions">
+            <button class="btn" id="btnSave">Guardar factura</button>
+            <button class="btn btn-sec" id="btnCancelForm">Limpiar</button>
+          </div>
+          <!-- Descargas cuando hay una factura seleccionada -->
+          <div id="dlSection" style="display:none">
+            <span class="lbl">Descargar · <span id="dlNum" class="mono"></span></span>
+            <div class="dl-btns">
+              <button class="btn btn-clin btn-sm" id="btnDlPdf"><i data-ico="download"></i> PDF</button>
+              <button class="btn btn-sec btn-sm" id="btnDlWord"><i data-ico="download"></i> Word</button>
+              <button class="btn btn-danger btn-sm" id="btnDlDel"><i data-ico="trash"></i> Eliminar</button>
+            </div>
+          </div>
+        </section>
       </div>
-
-      <div class="field" style="margin-top:28px"><label for="fNotes">Notas y condiciones</label>
-        <textarea id="fNotes" placeholder="Ej: Pago a 30 días. Transferencia bancaria…"></textarea></div>
-
-      <div class="form-actions">
-        <button class="btn" id="btnSave">Guardar factura</button>
-        <button class="btn btn-ghost" id="btnCancelForm">Limpiar</button>
-      </div>
-
-      <!-- Descargas cuando hay una factura seleccionada -->
-      <div id="dlSection" style="display:none">
-        <div class="lbl">Descargar · <b id="dlNum"></b></div>
-        <div class="dl-btns">
-          <button class="btn btn-ghost" id="btnDlPdf">PDF</button>
-          <button class="btn btn-ghost" id="btnDlWord">Word</button>
-          <button class="btn btn-danger" id="btnDlDel">Eliminar factura</button>
-        </div>
-      </div>
-    </section>
+    </main>
   </div>
-</main>
+</div>
 
-<footer class="site-foot">
-  <span>© 2026 Felix Linares</span>
-  <a href="https://wa.me/573183979833" target="_blank" rel="noopener">Soporte por WhatsApp · 318 397 9833</a>
-</footer>
-
+<script src="/shell.js"></script>
 <script>
   // ── Sesión ───────────────────────────────────────────────────────────────
   const token = localStorage.getItem("token");
   const user  = JSON.parse(localStorage.getItem("user") || "null");
   if (!token || !user) { window.location.href = "/"; }
-  document.getElementById("navUser").textContent = user.name || user.username;
   const AUTH = { Authorization: `Bearer ${token}` };
   const API  = "/api/personal";
 
@@ -191,15 +161,11 @@
   const $   = id => document.getElementById(id);
   const fmt = v => "$" + parseFloat(v||0).toLocaleString("es-CO",{minimumFractionDigits:0,maximumFractionDigits:0});
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const ST_PILL = { pagada:"pill-ok", pendiente:"pill-warn", vencida:"pill-bad" };
+  const ST_PILL = { pagada:"ok", pendiente:"warn", vencida:"bad" };
   const ST_LABEL = { pagada:"Pagada", pendiente:"Pendiente", vencida:"Vencida" };
 
-  // Aviso breve (err = rojo, ok = verde)
-  function toast(msg, kind="ok") {
-    const d = document.createElement("div");
-    d.className = "toast" + (kind ? " " + kind : ""); d.setAttribute("role","status"); d.textContent = msg;
-    document.body.appendChild(d); setTimeout(()=>d.remove(), 2800);
-  }
+  // Aviso breve (err = rojo; por defecto verde)
+  const toast = (msg, kind="") => window.FL.toast(msg, kind === "ok" ? "" : kind);
 
   // Colorea el select de estado según la opción elegida
   function paintStatus(){ $("fStatus").className = "s-" + $("fStatus").value; }
@@ -267,7 +233,7 @@
   function renderList() {
     const c = $("invoiceList");
     if (!invoices.length) {
-      c.innerHTML = `<div class="empty"><b>Sin facturas</b>Completa el formulario y guarda la primera.</div>`;
+      c.innerHTML = `<div class="empty-box"><div class="empty-ico">${window.FL.icon("receipt")}</div><b>Sin facturas</b>Completa el formulario y guarda la primera.</div>`;
       return;
     }
     c.innerHTML = "";
@@ -281,7 +247,7 @@
       b.innerHTML = `
         <h4>${esc(inv.number)}</h4><span class="amt">${fmt(total)}</span>
         <span class="cli">${esc(cli)}</span><span class="dt">${esc(inv.date)}</span>
-        <span class="st"><span class="pill ${ST_PILL[inv.status]||"pill-muted"}">${esc(ST_LABEL[inv.status]||inv.status)}</span></span>`;
+        <span class="st"><span class="badge dot ${ST_PILL[inv.status]||""}">${esc(ST_LABEL[inv.status]||inv.status)}</span></span>`;
       b.onclick = () => selectInvoice(inv);
       c.appendChild(b);
     });
