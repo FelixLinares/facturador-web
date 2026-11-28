@@ -728,6 +728,29 @@ def medical_history():
     result = [{k: v for k, v in r.items() if k != "patients_json"} for r in rows[:50]]
     return jsonify(history=result)
 
+@app.route("/api/medical/history/<hid>", methods=["PUT"])
+@require_module("medical")
+def medical_history_payment(hid):
+    """Marca una factura del historial como pagada o pendiente, con fecha y nota de pago.
+    Solo el dueño de la factura puede cambiarla. No toca pacientes ni totales (registro inmutable)."""
+    uid = g.user["id"]
+    row = find_record("medical_history.json", id=hid, owner=uid)
+    if not row:
+        return jsonify(error="No encontrado"), 404
+    data = request.get_json(force=True) or {}
+    pagada = bool(data.get("paid"))
+    fecha  = str(data.get("paid_date", "")).strip()[:10]
+    if pagada and fecha and not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        return jsonify(error="Fecha de pago inválida"), 400
+    cambios = {
+        "paid":         pagada,
+        "paid_date":    (fecha or datetime.now().strftime("%Y-%m-%d")) if pagada else "",
+        "payment_note": str(data.get("payment_note", "")).strip()[:200],
+        "paid_updated": datetime.now().isoformat(),
+    }
+    update_record("medical_history.json", hid, cambios)
+    return jsonify({k: v for k, v in {**row, **cambios}.items() if k != "patients_json"})
+
 @app.route("/api/medical/history/<hid>/download/<fmt>", methods=["GET"])
 @require_module("medical")
 def medical_history_download(hid, fmt):

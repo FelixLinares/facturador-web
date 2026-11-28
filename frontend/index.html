@@ -8,7 +8,20 @@
 <style>
   /* Tarjeta para generar la factura: número + PDF/Word */
   .gen{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
-  .gen .field{margin:0;flex:1;min-width:160px}
+  .gen .field{margin:0;flex:1;min-width:130px}
+  .gen .btn{padding:0 12px}
+  /* Resumen de cobro del historial */
+  .cobro{display:flex;flex-wrap:wrap;gap:8px 20px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);font-size:13px;color:var(--muted)}
+  .cobro b{font-variant-numeric:tabular-nums}
+  .cobro .pend b{color:var(--warn)} .cobro .pag b{color:var(--ok)}
+  /* Estado de pago: botón con color (verde pagada, ámbar pendiente) */
+  .pay{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid transparent;font-size:12px;font-weight:700;cursor:pointer;
+    transition:filter 150ms ease-out}
+  .pay::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .pay:hover{filter:brightness(.95)}
+  .pay.is-ok{background:var(--ok-soft);color:var(--ok);border-color:#bfe3cb}
+  .pay.is-pend{background:var(--warn-soft);color:var(--warn);border-color:#ecd39b}
+  .pay-note{display:block;margin-top:3px;font-size:11.5px;color:var(--muted);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .doc-line{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
   .doc-line b{color:var(--ink);font-weight:600}
   td.price{font-weight:600}
@@ -55,8 +68,8 @@
           <div class="gen">
             <div class="field"><label for="invoiceInput">Número de factura</label><input id="invoiceInput" class="mono" placeholder="FAC-2026…"></div>
             <button id="previewBtn" class="btn btn-clin"><i data-ico="eye"></i> Vista previa</button>
-            <button id="pdfBtn" class="btn btn-sec" title="Generar y descargar PDF"><i data-ico="download"></i> PDF</button>
-            <button id="docxBtn" class="btn btn-sec" title="Generar y descargar Word"><i data-ico="download"></i> Word</button>
+            <button id="pdfBtn" class="btn btn-sec" title="Generar y descargar PDF">PDF</button>
+            <button id="docxBtn" class="btn btn-sec" title="Generar y descargar Word">Word</button>
           </div>
         </div>
       </div>
@@ -74,8 +87,8 @@
         <div id="panelPatients"><div class="table-wrap"><table>
           <thead><tr><th>ID</th><th>Paciente</th><th class="r">Valor</th><th class="r">Acciones</th></tr></thead>
           <tbody id="tbody"></tbody></table></div></div>
-        <div id="panelHistory" style="display:none"><div class="table-wrap"><table>
-          <thead><tr><th>Factura</th><th>Fecha</th><th class="r">Pacientes</th><th class="r">Total</th><th class="r">Descargar</th></tr></thead>
+        <div id="panelHistory" style="display:none"><div class="cobro" id="cobroBar"></div><div class="table-wrap"><table>
+          <thead><tr><th>Factura</th><th>Fecha</th><th class="r">Pacientes</th><th class="r">Total</th><th>Estado de pago</th><th class="r">Descargar</th></tr></thead>
           <tbody id="histTbody"></tbody></table></div></div>
       </div>
     </main>
@@ -108,6 +121,21 @@
       <textarea id="pfNotas" maxlength="300" placeholder="Ej: Pago por transferencia a Bancolombia ahorros N° …"></textarea></div>
   </div>
   <div class="dialog-foot"><button class="btn btn-sec" id="btnCancelPf">Cancelar</button><button class="btn" id="btnSavePf">Guardar membrete</button></div>
+</div></div>
+
+<!-- Modal: estado de pago de una factura -->
+<div class="overlay" id="ovPay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+  <div class="dialog-head"><span class="dialog-ico"><i data-ico="money"></i></span>
+    <div><h3 id="payTitle">Estado de pago</h3><p class="muted" style="font-size:12.5px" id="paySub"></p></div></div>
+  <div class="dialog-body">
+    <div class="checks" style="margin-bottom:14px">
+      <label class="check"><input type="checkbox" id="payPaid"><span class="box"></span>Ya me pagaron</label>
+    </div>
+    <div class="field" id="payDateField"><label for="payDate">Fecha de pago</label><input id="payDate" type="date"></div>
+    <div class="field" style="margin-bottom:4px"><label for="payNote">Nota <span class="hint">(opcional)</span></label>
+      <textarea id="payNote" maxlength="200" placeholder="Ej: Transferencia Bancolombia · abono parcial · pendiente de la EPS"></textarea></div>
+  </div>
+  <div class="dialog-foot"><button class="btn btn-sec" id="btnCancelPay">Cancelar</button><button class="btn" id="btnSavePay">Guardar</button></div>
 </div></div>
 
 <!-- Modal precios masivos -->
@@ -317,26 +345,72 @@
   $("docxBtn").onclick=()=>gen("word");
 
   // ── Historial ────────────────────────────────────────────────────────────
+  let historial=[]; // facturas emitidas (para el estado de pago)
+  // Fecha local de hoy en formato yyyy-mm-dd
+  const hoyISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
+  const fechaCO=iso=>iso?iso.split("-").reverse().join("/"):"";
   async function loadHistory(){
-    const tb=$("histTbody");skeleton(tb,5);
+    const tb=$("histTbody");skeleton(tb,6);
     const r=await fetch(`${API}/history`,{headers:AUTH});
     if(!r.ok){tb.innerHTML="";toast("No se pudo cargar el historial","err");return;}
-    const {history}=await r.json();
-    tb.innerHTML="";
-    if(!history.length){
-      tb.innerHTML=`<tr class="empty"><td colspan="5"><div class="empty-ico">${icon("file")}</div>Aún no hay facturas generadas.</td></tr>`;return;}
-    history.forEach(h=>{
+    historial=(await r.json()).history;
+    renderHistory();}
+  function renderHistory(){
+    const tb=$("histTbody");tb.innerHTML="";
+    // Resumen: cuánto está pendiente y cuánto ya se cobró
+    const pend=historial.filter(h=>!h.paid), pag=historial.filter(h=>h.paid);
+    const suma=a=>a.reduce((t,h)=>t+(Number(h.total)||0),0);
+    $("cobroBar").innerHTML=historial.length?`<span class="pend">Por cobrar: <b>${cop(suma(pend))}</b> (${pend.length})</span>
+      <span class="pag">Cobrado: <b>${cop(suma(pag))}</b> (${pag.length})</span>`:"";
+    $("cobroBar").style.display=historial.length?"flex":"none";
+    if(!historial.length){
+      tb.innerHTML=`<tr class="empty"><td colspan="6"><div class="empty-ico">${icon("file")}</div>Aún no hay facturas generadas.</td></tr>`;return;}
+    historial.forEach(h=>{
       const tr=document.createElement("tr");
       const d=new Date(h.created_at).toLocaleString("es-CO");
+      const estado=h.paid
+        ?`<button class="pay is-ok" data-pay="${esc(h.id)}" title="Cambiar estado de pago">Pagada${h.paid_date?" · "+esc(fechaCO(h.paid_date)):""}</button>`
+        :`<button class="pay is-pend" data-pay="${esc(h.id)}" title="Marcar como pagada">Pendiente</button>`;
       tr.innerHTML=`<td><span class="badge clin mono">${esc(h.invoice_number)}</span></td>
         <td class="muted num" style="font-size:13px">${esc(d)}</td>
         <td class="r num">${esc(h.patient_count)}</td>
         <td class="r num strong">${cop(h.total)}</td>
+        <td>${estado}${h.payment_note?`<span class="pay-note" title="${esc(h.payment_note)}">${esc(h.payment_note)}</span>`:""}</td>
         <td><div class="row-acts"><button class="btn btn-clin btn-sm" data-id="${esc(h.id)}" data-view="${esc(h.invoice_number)}">${icon("eye")} Ver</button>
         <button class="btn btn-sec btn-sm" data-id="${esc(h.id)}" data-fmt="pdf">PDF</button>
         <button class="btn btn-sec btn-sm" data-id="${esc(h.id)}" data-fmt="word">Word</button></div></td>`;
       tb.appendChild(tr);});}
+
+  // ── Estado de pago (modal) ──
+  let payId=null; // factura que se está marcando
+  function abrirPago(id){
+    const h=historial.find(x=>x.id===id);if(!h)return;
+    payId=id;
+    $("paySub").textContent=`Factura ${h.invoice_number} · ${cop(h.total)}`;
+    $("payPaid").checked=!!h.paid;
+    $("payDate").value=h.paid_date||hoyISO();
+    $("payNote").value=h.payment_note||"";
+    $("payDateField").style.display=h.paid?"grid":"none";
+    openOv("ovPay");}
+  $("payPaid").onchange=()=>{$("payDateField").style.display=$("payPaid").checked?"grid":"none";};
+  $("btnCancelPay").onclick=()=>closeOv("ovPay");
+  $("btnSavePay").onclick=async()=>{
+    const btn=$("btnSavePay");btn.disabled=true;
+    try{
+      const r=await fetch(`${API}/history/${payId}`,{method:"PUT",headers:{...AUTH,"Content-Type":"application/json"},
+        body:JSON.stringify({paid:$("payPaid").checked,paid_date:$("payDate").value,payment_note:$("payNote").value.trim()})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){toast(d.error||"No se pudo guardar","err");return;}
+      historial=historial.map(h=>h.id===payId?{...h,...d}:h);
+      renderHistory();closeOv("ovPay");
+      toast(d.paid?"Factura marcada como pagada":"Factura marcada como pendiente");
+    }catch(e){console.error("Estado de pago:",e);toast("Error de conexión con el servidor","err");}
+    finally{btn.disabled=false;}
+  };
+
   $("histTbody").onclick=async e=>{
+    const pb=e.target.closest("button[data-pay]");
+    if(pb){abrirPago(pb.dataset.pay);return;}
     const v=e.target.closest("button[data-view]");
     if(v){ // Ver una factura ya emitida en el visor
       const res=await fetch(`${API}/history/${v.dataset.id}/download/pdf`,{headers:AUTH});

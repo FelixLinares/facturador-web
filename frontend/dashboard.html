@@ -44,8 +44,8 @@
       <div class="kpis">
         <div class="kpi is-dark"><div><small>Pacientes por facturar</small><b id="kPac">—</b></div><span class="kpi-ico"><i data-ico="steth"></i></span></div>
         <div class="kpi"><div><small>Subtotal pendiente</small><b id="kSub">—</b></div><span class="kpi-ico"><i data-ico="money"></i></span></div>
-        <div class="kpi ok"><div><small>Facturas emitidas</small><b id="kHist">—</b></div><span class="kpi-ico"><i data-ico="file"></i></span></div>
-        <div class="kpi warn"><div><small>Tareas por vencer</small><b id="kDue">—</b></div><span class="kpi-ico"><i data-ico="clock"></i></span></div>
+        <div class="kpi warn"><div><small>Por cobrar</small><b id="kHist">—</b><span class="muted" id="kHistSub" style="display:block;font-size:12px;margin-top:2px"></span></div><span class="kpi-ico"><i data-ico="file"></i></span></div>
+        <div class="kpi bad"><div><small>Tareas por vencer</small><b id="kDue">—</b></div><span class="kpi-ico"><i data-ico="clock"></i></span></div>
       </div>
 
       <div class="layout">
@@ -114,7 +114,12 @@
     if (modules.includes("medical") || isAdmin) {
       getJSON("/api/medical/patients").then(d => { $("kPac").textContent = d.count; $("kSub").textContent = cop(d.subtotal); })
         .catch(e => console.error("Cifra pacientes:", e));
-      getJSON("/api/medical/history").then(d => { $("kHist").textContent = (d.history || []).length; })
+      getJSON("/api/medical/history").then(d => {
+        // Facturas sin pagar: valor pendiente y cuántas son
+        const pend = (d.history || []).filter(h => !h.paid);
+        $("kHist").textContent = cop(pend.reduce((t, h) => t + (Number(h.total) || 0), 0));
+        $("kHistSub").textContent = pend.length ? `${pend.length} factura${pend.length === 1 ? "" : "s"} pendiente${pend.length === 1 ? "" : "s"}` : "Todo cobrado";
+      })
         .catch(e => console.error("Cifra historial:", e));
     }
     if (modules.includes("tasks") || isAdmin) {
