@@ -58,9 +58,9 @@
             <div class="card-head"><h2>Próximos vencimientos</h2><a href="/tasks" style="font-size:12.5px;font-weight:600">Ver tareas</a></div>
             <div id="dueList"><div class="empty-box">Cargando…</div></div>
           </div>
-          <div class="card doc-card">
+          <div class="card doc-card" id="docCard" hidden>
             <span class="mod-ico" style="width:36px;height:36px"><i data-ico="steth"></i></span>
-            <div><b>Neurofisiología Clínica</b><span>Dr. Francisco Enrique Cabrera Portieles · RM0307</span></div>
+            <div><b id="docCargo">Mi membrete</b><span id="docNombre">—</span></div>
           </div>
         </aside>
       </div>
@@ -135,6 +135,14 @@
     }).join("");
   }
   loadStats();
+  // Membrete del doctor (solo si tiene facturación médica)
+  if (modules.includes("medical") || isAdmin) {
+    getJSON("/api/medical/profile").then(p => {
+      $("docCargo").textContent = p.cargo || "Membrete de factura";
+      $("docNombre").textContent = [p.nombre, p.registro].filter(Boolean).join(" · ");
+      $("docCard").hidden = false;
+    }).catch(e => console.error("Membrete:", e));
+  }
 </script>
 </body>
 </html>

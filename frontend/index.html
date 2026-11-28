@@ -32,9 +32,10 @@
       <div class="page-head">
         <div>
           <h1>Facturación médica</h1>
-          <div class="doc-line" style="margin-top:6px"><i data-ico="steth"></i><span><b>Neurofisiología Clínica</b> · Dr. Francisco Enrique Cabrera Portieles · RM0307 · CC 1047488543</span></div>
+          <div class="doc-line" style="margin-top:6px"><i data-ico="steth"></i><span id="docLine">Cargando membrete…</span></div>
         </div>
         <div class="page-actions">
+          <button id="profileBtn" class="btn btn-sec"><i data-ico="pen"></i> Mi membrete</button>
           <button id="uploadBtn" class="btn btn-sec"><i data-ico="upload"></i> Cargar archivos</button>
           <button id="editPricesBtn" class="btn btn-sec"><i data-ico="tag"></i> Precios masivos</button>
           <button id="addBtn" class="btn"><i data-ico="plus"></i> Agregar paciente</button>
@@ -89,6 +90,24 @@
     <div class="field"><label for="mPrice">Precio <span class="hint">(vacío = automático)</span></label><input id="mPrice" placeholder="100000" type="number" min="0"></div>
   </div>
   <div class="dialog-foot"><button class="btn btn-sec" id="btnCancelPat">Cancelar</button><button class="btn" id="btnSavePat">Guardar</button></div>
+</div></div>
+
+<!-- Modal: membrete del doctor (datos que salen en su factura) -->
+<div class="overlay" id="ovProfile"><div class="dialog" style="max-width:540px" role="dialog" aria-modal="true" aria-labelledby="pfTitle">
+  <div class="dialog-head"><span class="dialog-ico"><i data-ico="file"></i></span>
+    <div><h3 id="pfTitle">Mi membrete</h3><p class="muted" style="font-size:12.5px">Estos datos salen en tus facturas PDF y Word. Cada doctor tiene el suyo.</p></div></div>
+  <div class="dialog-body">
+    <div class="field"><label for="pfNombre">Nombre en la factura</label><input id="pfNombre" maxlength="80" placeholder="Ej: Dr. Juan Pérez García"></div>
+    <div class="row2">
+      <div class="field"><label for="pfCargo">Especialidad</label><input id="pfCargo" maxlength="60" placeholder="Ej: Neurofisiólogo clínico"></div>
+      <div class="field"><label for="pfRegistro">Registro / documento</label><input id="pfRegistro" maxlength="80" placeholder="Ej: RM0307 - CC 1047488543"></div>
+    </div>
+    <div class="field"><label for="pfContacto">Contacto <span class="hint">(ciudad, teléfono, correo)</span></label><input id="pfContacto" maxlength="140" placeholder="Ej: Cartagena · 300 000 0000 · correo@dominio.com"></div>
+    <div class="field"><label for="pfConcepto">Concepto del servicio</label><input id="pfConcepto" maxlength="80" placeholder="Ej: Estudios de polisomnografía"></div>
+    <div class="field" style="margin-bottom:4px"><label for="pfNotas">Notas de pago <span class="hint">(opcional)</span></label>
+      <textarea id="pfNotas" maxlength="300" placeholder="Ej: Pago por transferencia a Bancolombia ahorros N° …"></textarea></div>
+  </div>
+  <div class="dialog-foot"><button class="btn btn-sec" id="btnCancelPf">Cancelar</button><button class="btn" id="btnSavePf">Guardar membrete</button></div>
 </div></div>
 
 <!-- Modal precios masivos -->
@@ -336,10 +355,45 @@
     const a=document.createElement("a");a.href=url;a.download=`Factura_historial.${fmt==="word"?"docx":"pdf"}`;
     a.click();setTimeout(()=>URL.revokeObjectURL(url),100);}
 
+  // ── Membrete del doctor ─────────────────────────────────────────────────
+  const PF=["nombre","cargo","registro","contacto","concepto","notas"]; // campos del membrete
+  const pfId=k=>"pf"+k[0].toUpperCase()+k.slice(1);                    // nombre → pfNombre
+  let perfil=null;                                                      // membrete cargado
+  // Línea bajo el título con los datos del doctor
+  function pintarMembrete(){
+    if(!perfil){$("docLine").textContent="";return;}
+    const resto=[perfil.nombre,perfil.registro].filter(Boolean).join(" · ");
+    $("docLine").innerHTML=`<b>${esc(perfil.cargo||"Membrete sin especialidad")}</b>${resto?" · "+esc(resto):""}`;
+  }
+  async function loadProfile(){
+    try{
+      const r=await fetch(`${API}/profile`,{headers:AUTH});
+      if(!r.ok) throw new Error(`HTTP ${r.status}`);
+      perfil=await r.json(); pintarMembrete();
+    }catch(e){console.error("Membrete:",e);$("docLine").textContent="No se pudo cargar el membrete";}
+  }
+  $("profileBtn").onclick=()=>{
+    PF.forEach(k=>$(pfId(k)).value=(perfil&&perfil[k])||"");
+    openOv("ovProfile");$("pfNombre").focus();};
+  $("btnCancelPf").onclick=()=>closeOv("ovProfile");
+  $("btnSavePf").onclick=async()=>{
+    const body={};PF.forEach(k=>body[k]=$(pfId(k)).value.trim());
+    if(body.nombre.length<2){toast("Escribe el nombre que sale en la factura","err");$("pfNombre").focus();return;}
+    const btn=$("btnSavePf");btn.disabled=true;
+    try{
+      const r=await fetch(`${API}/profile`,{method:"PUT",headers:{...AUTH,"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){toast(d.error||"No se pudo guardar","err");return;}
+      perfil=d;pintarMembrete();closeOv("ovProfile");toast("Membrete guardado");
+    }catch(e){console.error("Guardar membrete:",e);toast("Error de conexión con el servidor","err");}
+    finally{btn.disabled=false;}
+  };
+
   // ── Inicio ───────────────────────────────────────────────────────────────
   $("invoiceInput").value=`FAC-${new Date().getFullYear()}${("0000"+(Date.now()%10000)).slice(-4)}`;
   skeleton($("tbody"),4);
   load();
+  loadProfile();
   // Escape o clic fuera cierra los modales
   document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".overlay.show").forEach(o=>o.classList.remove("show"));});
   document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show");}));

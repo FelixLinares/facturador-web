@@ -60,6 +60,7 @@
       <div class="checks">
         <label class="check"><input type="checkbox" id="mMedical" value="medical"><span class="box"></span>Facturación médica</label>
         <label class="check"><input type="checkbox" id="mPersonal" value="personal"><span class="box"></span>Facturación personal</label>
+        <label class="check"><input type="checkbox" id="mTasks" value="tasks"><span class="box"></span>Tareas</label>
       </div>
     </div>
   </div>
@@ -122,15 +123,15 @@
       const I = window.FL.icon;
       tr.innerHTML = `
         <td><div class="who"><span class="avatar">${esc((u.name||"?")[0].toUpperCase())}</span>
-          <div><b>${esc(u.name)}${isMe?'<span class="tag-me">(tú)</span>':''}</b><small>@${esc(u.username)}</small></div></div></td>
+          <div><b>${esc(u.name)}${isMe?'<span class="tag-me">(tú)</span>':''}</b><small>@${esc(u.username)}${u.predefined?' · principal':''}</small></div></div></td>
         <td>${u.role==="admin" ? '<span class="badge clin">Administrador</span>' : '<span class="badge">Usuario</span>'}</td>
         <td>${u.active ? '<span class="badge dot ok">Activo</span>' : '<span class="badge dot bad">Bloqueado</span>'}</td>
         <td>${mods || '<span class="muted">—</span>'}</td>
         <td class="muted num" style="font-size:13px">${esc(created)}</td>
         <td><div class="row-acts">
-          <button class="icon-btn btn-edit" data-id="${esc(u.id)}" title="Editar" aria-label="Editar">${I("pen")}</button>
-          ${!isMe ? `<button class="icon-btn btn-toggle" data-id="${esc(u.id)}" title="${u.active?'Bloquear':'Activar'}" aria-label="${u.active?'Bloquear':'Activar'}">${I(u.active?"lock":"unlock")}</button>
-            ${u.username!=='admin' ? `<button class="icon-btn del btn-del-u" data-id="${esc(u.id)}" title="Eliminar" aria-label="Eliminar">${I("trash")}</button>` : ''}` : ''}
+          ${u.predefined ? '<span class="muted" style="font-size:12px" title="Se cambia en Render (APP_USER / APP_PASSWORD)">Fijo</span>' : `<button class="icon-btn btn-edit" data-id="${esc(u.id)}" title="Editar" aria-label="Editar">${I("pen")}</button>`}
+          ${!isMe && !u.predefined ? `<button class="icon-btn btn-toggle" data-id="${esc(u.id)}" title="${u.active?'Bloquear':'Activar'}" aria-label="${u.active?'Bloquear':'Activar'}">${I(u.active?"lock":"unlock")}</button>
+            ${`<button class="icon-btn del btn-del-u" data-id="${esc(u.id)}" title="Eliminar" aria-label="Eliminar">${I("trash")}</button>`}` : ''}
         </div></td>`;
       tb.appendChild(tr);
     });
@@ -146,7 +147,7 @@
     $("modalTitle").textContent = "Nuevo usuario";
     $("mName").value=""; $("mUsername").value=""; $("mPassword").value="";
     $("mRole").value="user";
-    $("mMedical").checked=true; $("mPersonal").checked=false;
+    $("mMedical").checked=true; $("mPersonal").checked=false; $("mTasks").checked=true;
     $("pwdHint").style.display="none";
     $("mUsername").disabled=false;
     openModal();
@@ -164,6 +165,7 @@
     $("mRole").value     = u.role||"user";
     $("mMedical").checked  = (u.modules||[]).includes("medical");
     $("mPersonal").checked = (u.modules||[]).includes("personal");
+    $("mTasks").checked    = (u.modules||[]).includes("tasks");
     $("pwdHint").style.display="inline";
     openModal();
   }
@@ -178,6 +180,7 @@
     const mods = [];
     if($("mMedical").checked)  mods.push("medical");
     if($("mPersonal").checked) mods.push("personal");
+    if($("mTasks").checked)    mods.push("tasks");
     const body = { name:$("mName").value.trim(), role:$("mRole").value, modules:mods };
     if(!editUID) {
       body.username = $("mUsername").value.trim();
