@@ -16,7 +16,7 @@
 from pathlib import Path
 from datetime import datetime, timedelta
 from functools import wraps
-import os, json, hashlib, secrets, uuid
+import os, json, hashlib, secrets, uuid, threading, logging
 
 from flask import Flask, jsonify, request, send_file, send_from_directory, g
 from flask_cors import CORS
@@ -27,6 +27,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_PARAGRAPH_ALIGNMENT
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from reportlab.lib.pagesizes import letter, A4
 from reportlab.pdfgen import canvas
+
+import documentos  # diseño de facturas PDF/Word (Backend/documentos.py)
 
 # ─── Directorios ──────────────────────────────────────────────────────────────
 BASE_DIR  = Path(__file__).parent
@@ -64,29 +66,109 @@ PREDEFINED_USER = {
 #  ALMACENAMIENTO JSON
 # ══════════════════════════════════════════════════════════════════════════════
 
-def load_json(filename: str) -> list:
-    """Carga una lista desde un archivo JSON. Retorna [] si no existe."""
+# ── Dónde se guardan los datos ────────────────────────────────────────────────
+# Si existe la variable DATABASE_URL (Supabase / PostgreSQL) se usa la tabla public.fl_store:
+# una fila por colección con la misma lista que antes iba en cada archivo JSON.
+# Si no existe o la base no responde al arrancar, se sigue usando Backend/data/*.json como antes.
+log = logging.getLogger("facturador")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+_db_pool = None                 # pool de conexiones a PostgreSQL (None = modo JSON)
+_store_lock = threading.RLock() # evita que dos peticiones a la vez pisen la misma colección
+
+def _init_db():
+    """Crea el pool de conexiones y verifica la tabla fl_store. Si algo falla, queda en modo JSON."""
+    global _db_pool
+    if not DATABASE_URL:
+        log.info("Almacenamiento: archivos JSON (no hay DATABASE_URL)")
+        return
+    try:
+        from psycopg2.pool import ThreadedConnectionPool
+        dsn = DATABASE_URL if "sslmode=" in DATABASE_URL else DATABASE_URL + ("&" if "?" in DATABASE_URL else "?") + "sslmode=require"
+        _db_pool = ThreadedConnectionPool(1, 4, dsn=dsn, connect_timeout=10)
+        conn = _db_pool.getconn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("""create table if not exists public.fl_store (
+                                 name text primary key,
+                                 data jsonb not null default '[]'::jsonb,
+                                 updated_at timestamptz not null default now())""")
+        finally:
+            _db_pool.putconn(conn)
+        log.info("Almacenamiento: PostgreSQL (tabla public.fl_store)")
+    except Exception as e:
+        log.error("No se pudo conectar a la base de datos, se usa JSON: %s", e)
+        _db_pool = None
+
+def _db_get(name: str):
+    """Lee una colección de la base. Devuelve None si la fila no existe todavía."""
+    conn = _db_pool.getconn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("select data from public.fl_store where name = %s", (name,))
+            row = cur.fetchone()
+            return row[0] if row else None
+    finally:
+        _db_pool.putconn(conn)
+
+def _db_put(name: str, data) -> None:
+    """Guarda (inserta o reemplaza) una colección en la base."""
+    conn = _db_pool.getconn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("""insert into public.fl_store (name, data, updated_at) values (%s, %s::jsonb, now())
+                           on conflict (name) do update set data = excluded.data, updated_at = now()""",
+                        (name, json.dumps(data, ensure_ascii=False)))
+    finally:
+        _db_pool.putconn(conn)
+
+def _file_load(filename: str):
+    """Lee una colección del archivo JSON local. None si no existe."""
     path = DATA_DIR / filename
     if not path.exists():
-        return []
+        return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+    except Exception as e:
+        log.error("Archivo %s dañado, se ignora: %s", filename, e)
+        return None
+
+def load_json(filename: str) -> list:
+    """Carga una lista (de la base si está conectada; si no, del archivo JSON). Retorna [] si no existe."""
+    if _db_pool:
+        data = _db_get(filename)
+        if data is None:
+            # Primera vez en la base: se trae lo que hubiera en el archivo local (si existe)
+            data = _file_load(filename) or []
+            if data:
+                _db_put(filename, data)
+        return data
+    return _file_load(filename) or []
 
 def save_json(filename: str, data: list) -> None:
-    """Guarda una lista en un archivo JSON."""
+    """Guarda una lista en la base (si está conectada) o en el archivo JSON."""
+    if _db_pool:
+        _db_put(filename, data)
+        return
     path = DATA_DIR / filename
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
+_init_db()
+
 def append_record(filename: str, record: dict) -> None:
-    """Agrega un registro al archivo JSON."""
-    records = load_json(filename)
-    records.append(record)
-    save_json(filename, records)
+    """Agrega un registro a la colección."""
+    with _store_lock:
+        records = load_json(filename)
+        records.append(record)
+        save_json(filename, records)
 
 def update_record(filename: str, record_id: str, updates: dict) -> bool:
     """Actualiza un registro por 'id'. Retorna True si lo encontró."""
+    with _store_lock:
+        return _update_record(filename, record_id, updates)
+
+def _update_record(filename: str, record_id: str, updates: dict) -> bool:
     records = load_json(filename)
     found = False
     for r in records:
@@ -100,6 +182,10 @@ def update_record(filename: str, record_id: str, updates: dict) -> bool:
 
 def delete_record(filename: str, record_id: str) -> bool:
     """Elimina un registro por 'id'. Retorna True si lo encontró."""
+    with _store_lock:
+        return _delete_record(filename, record_id)
+
+def _delete_record(filename: str, record_id: str) -> bool:
     records = load_json(filename)
     new = [r for r in records if r.get("id") != record_id]
     if len(new) < len(records):
@@ -303,12 +389,21 @@ def admin_toggle_user(uid):
 # ══════════════════════════════════════════════════════════════════════════════
 
 DOCTOR  = "DR. FRANCISCO ENRIQUE CABRERA PORTIELES"
-SPEC    = "NEUROFISIOLOGO CLINICO"
+SPEC    = "NEUROFISIÓLOGO CLÍNICO"
 LICENSE = "RM0307 - CC 1047488543"
 
-patients_store: dict[str, list] = {}   # RAM: { user_id: [patients] }
+patients_store: dict[str, list] = {}   # copia en memoria: { user_id: [patients] }
 
-def get_patients(uid):  return patients_store.setdefault(uid, [])
+def get_patients(uid):
+    """Lista de pacientes del usuario. Se carga una vez desde el almacén y luego se usa la copia en memoria."""
+    if uid not in patients_store:
+        patients_store[uid] = load_json(f"medical_patients_{uid}.json")
+    return patients_store[uid]
+
+def save_patients(uid):
+    """Guarda la lista de pacientes del usuario para que sobreviva reinicios del servidor."""
+    with _store_lock:
+        save_json(f"medical_patients_{uid}.json", get_patients(uid))
 def auto_price(idx):    return 100_000 if idx < 20 else 70_000
 def clean(name):        return Path(name).stem.replace("_", " ").title()
 def fmt_money(v):       return f"${int(v):,}".replace(",", ".")
@@ -317,56 +412,44 @@ def fmt_money(v):       return f"${int(v):,}".replace(",", ".")
 #  GENERADORES DE DOCUMENTOS MÉDICOS
 # ══════════════════════════════════════════════════════════════════════════════
 
-def docx_invoice(number, patients):
-    doc = Document()
-    for s in doc.sections:
-        s.top_margin=Cm(2); s.bottom_margin=Cm(2)
-        s.left_margin=Cm(2.5); s.right_margin=Cm(2.5)
-    style=doc.styles['Normal']; style.font.name='Arial'; style.font.size=Pt(11)
-    hdr=doc.add_paragraph(); hdr.alignment=WD_ALIGN_PARAGRAPH.CENTER
-    r=hdr.add_run(DOCTOR+"\n"); r.bold=True; r.font.size=Pt(16); r.font.color.rgb=RGBColor(0,51,102)
-    r2=hdr.add_run(SPEC+"\n"); r2.font.size=Pt(12); r2.font.color.rgb=RGBColor(0,51,102)
-    r3=hdr.add_run(LICENSE+"\n\n"); r3.italic=True; r3.font.size=Pt(10); r3.font.color.rgb=RGBColor(0,51,102)
-    p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER
-    rc=p.add_run(f"SE REALIZÓ INFORME Y PROCESAMIENTO DE LA CANTIDAD DE ESTUDIOS: {len(patients)}\nESTUDIOS DE POLISOMNOGRAFÍA\n\n")
-    rc.bold=True; rc.font.size=Pt(11); rc.font.color.rgb=RGBColor(0,51,102)
-    doc.add_paragraph(f"FACTURA N°: {number}",style='Heading 1').runs[0].bold=True
-    doc.add_paragraph(f"Fecha: {datetime.now():%d/%m/%Y %H:%M}"); doc.add_paragraph()
-    tbl=doc.add_table(rows=1,cols=3); tbl.style='Light List Accent 1'
-    tbl.alignment=WD_TABLE_ALIGNMENT.CENTER
-    hc=tbl.rows[0].cells; hc[0].text="No."; hc[1].text="PACIENTE"; hc[2].text="VALOR"
-    for i,p in enumerate(patients,1):
-        row=tbl.add_row().cells; row[0].text=str(i); row[1].text=p['name']; row[2].text=fmt_money(p['price'])
-    doc.add_paragraph(); total=sum(p['price'] for p in patients)
-    tp=doc.add_paragraph(); tp.paragraph_format.alignment=WD_PARAGRAPH_ALIGNMENT.RIGHT
-    rt=tp.add_run(f"TOTAL: {fmt_money(total)}"); rt.bold=True; rt.font.size=Pt(12)
-    fn=TEMP_DIR/f"Factura_{number}.docx"; doc.save(fn); return fn
+# Datos opcionales del membrete (se configuran en Render > Environment, sin tocar código):
+#   FACTURA_CONTACTO  → p. ej. "Cartagena de Indias · 300 000 0000 · correo@dominio.com"
+#   FACTURA_NOTAS     → p. ej. "Pago por transferencia a Bancolombia ahorros 000-000000-00"
+FACTURA_CONTACTO = os.environ.get("FACTURA_CONTACTO", "").strip()
+FACTURA_NOTAS    = os.environ.get("FACTURA_NOTAS", "").strip()
 
-def generate_pdf(number, patients):
-    path=TEMP_DIR/f"Factura_{number}.pdf"
-    c=canvas.Canvas(str(path),pagesize=letter); w,h=letter
-    def tbl_header(y):
-        c.setFont("Helvetica-Bold",10)
-        c.drawString(72,y,"No."); c.drawString(120,y,"PACIENTE"); c.drawRightString(w-72,y,"VALOR")
-        c.line(72,y-5,w-72,y-5)
-    c.setFont("Helvetica-Bold",14); c.setFillColorRGB(0,51/255,102/255)
-    c.drawCentredString(w/2,h-50,DOCTOR); c.setFont("Helvetica",12)
-    c.drawCentredString(w/2,h-70,SPEC); c.drawCentredString(w/2,h-85,LICENSE)
-    c.setFont("Helvetica-Bold",10)
-    c.drawCentredString(w/2,h-105,f"SE REALIZÓ INFORME Y PROCESAMIENTO DE LA CANTIDAD DE ESTUDIOS: {len(patients)}")
-    c.drawCentredString(w/2,h-120,"ESTUDIOS DE POLISOMNOGRAFÍA")
-    c.setFont("Helvetica-Bold",12); c.drawString(72,h-150,f"FACTURA N°: {number}")
-    c.setFont("Helvetica",11); c.drawString(72,h-170,f"Fecha: {datetime.now():%d/%m/%Y %H:%M}")
-    rh=18; mr=int((h-260)/rh); y=h-225; tbl_header(h-200)
-    for i,p in enumerate(patients,1):
-        if (i-1) and (i-1)%mr==0: c.showPage(); tbl_header(h-50); y=h-80
-        c.setFont("Helvetica",10); c.drawString(72,y,str(i))
-        c.drawString(120,y,p['name']); c.drawRightString(w-72,y,fmt_money(p['price'])); y-=rh
-    sub=sum(p['price'] for p in patients)
-    if y<100: c.showPage(); tbl_header(h-50); y=h-80
-    c.setFont("Helvetica-Bold",11); c.drawRightString(w-72,y-20,f"SUBTOTAL: {fmt_money(sub)}")
-    c.setFont("Helvetica-Bold",12); c.drawRightString(w-72,y-40,f"TOTAL:    {fmt_money(sub)}")
-    c.save(); return path
+def _archivo(nombre: str) -> str:
+    """Nombre de archivo seguro (sin rutas ni caracteres raros) a partir del número de factura."""
+    limpio = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(nombre))[:60]
+    return limpio or "factura"
+
+def _doc_medico(number, patients, fecha=None):
+    """Arma los datos de la factura médica para documentos.build_pdf / build_docx."""
+    n = len(patients)
+    total = sum(p["price"] for p in patients)
+    return {
+        "emisor": {"nombre": DOCTOR, "cargo": SPEC,
+                   "lineas": [f"Registro médico: {LICENSE}", FACTURA_CONTACTO]},
+        "tipo": "FACTURA",
+        "numero": number,
+        "fecha": fecha or datetime.now().strftime("%d/%m/%Y"),
+        "concepto": ("Concepto", ["Estudios de polisomnografía",
+                                  f"Informe y procesamiento de {n} estudio{'s' if n != 1 else ''}."]),
+        "columnas": [("No.", 0.7, "C"), ("Paciente", 5.0, "L"), ("Valor", 1.7, "R")],
+        "filas": [[str(i), p["name"], fmt_money(p["price"])] for i, p in enumerate(patients, 1)],
+        "subtotal": total, "iva_pct": 0, "iva": 0, "total": total,
+        "notas": FACTURA_NOTAS,
+    }
+
+def docx_invoice(number, patients, fecha=None):
+    """Factura médica en Word."""
+    fn = TEMP_DIR / f"Factura_{_archivo(number)}.docx"
+    return documentos.build_docx(fn, _doc_medico(number, patients, fecha), carta=True)
+
+def generate_pdf(number, patients, fecha=None):
+    """Factura médica en PDF (tamaño carta)."""
+    path = TEMP_DIR / f"Factura_{_archivo(number)}.pdf"
+    return documentos.build_pdf(path, _doc_medico(number, patients, fecha), letter)
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  API MÉDICA
@@ -384,6 +467,7 @@ def medical_patients():
                 idx = len(pts) + len(new)
                 new.append({"id": idx+1, "name": clean(f.filename), "price": auto_price(idx)})
         pts.extend(new)
+        save_patients(uid)
         return jsonify(success=True, patients=new)
     if request.method == "POST":
         data  = request.get_json(force=True) or {}
@@ -396,6 +480,7 @@ def medical_patients():
             price = 100_000
         p = {"id": idx+1, "name": name, "price": price}
         pts.append(p)
+        save_patients(uid)
         return jsonify(p), 201
     sub = sum(p["price"] for p in pts)
     return jsonify(patients=pts, count=len(pts), subtotal=sub)
@@ -412,6 +497,7 @@ def medical_one(pid):
         pts.remove(p)
         for i, obj in enumerate(pts, 1):
             obj["id"] = i
+        save_patients(uid)
         return "", 204
     data = request.get_json(force=True) or {}
     p["name"] = data.get("name", p["name"]).strip()
@@ -422,12 +508,14 @@ def medical_one(pid):
             return jsonify(error="Precio inválido"), 400
     else:
         p["price"] = auto_price(p["id"] - 1)
+    save_patients(uid)
     return jsonify(p)
 
 @app.route("/api/medical/clear", methods=["DELETE"])
 @require_module("medical")
 def medical_clear():
     get_patients(g.user["id"]).clear()
+    save_patients(g.user["id"])
     return "", 204
 
 @app.route("/api/medical/invoice/<fmt>", methods=["POST"])
@@ -453,6 +541,18 @@ def medical_invoice(fmt):
     path = docx_invoice(num, pts) if fmt == "word" else generate_pdf(num, pts)
     return send_file(path, as_attachment=True)
 
+@app.route("/api/medical/invoice/preview", methods=["POST"])
+@require_module("medical")
+def medical_invoice_preview():
+    """Vista previa en PDF de la factura actual. No la registra en el historial."""
+    pts = get_patients(g.user["id"])
+    if not pts:
+        return jsonify(error="No hay pacientes"), 400
+    data = request.get_json(force=True) or {}
+    num  = str(data.get("invoice_number") or f"FAC-{datetime.now():%Y%m%d%H%M%S}")[:60]
+    path = generate_pdf(num, pts)
+    return send_file(path, mimetype="application/pdf", as_attachment=False)
+
 @app.route("/api/medical/history", methods=["GET"])
 @require_module("medical")
 def medical_history():
@@ -472,103 +572,52 @@ def medical_history_download(hid, fmt):
         return jsonify(error="No encontrado"), 404
     pts = json.loads(row["patients_json"])
     num = row["invoice_number"]
-    path = docx_invoice(num, pts) if fmt == "word" else generate_pdf(num, pts)
+    try:
+        fecha = datetime.fromisoformat(row["created_at"]).strftime("%d/%m/%Y")
+    except (KeyError, ValueError) as e:
+        log.warning("Fecha inválida en historial %s: %s", hid, e)
+        fecha = None
+    path = docx_invoice(num, pts, fecha) if fmt == "word" else generate_pdf(num, pts, fecha)
     return send_file(path, as_attachment=True)
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  GENERADORES PDF/DOCX PERSONALES
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _doc_personal(inv):
+    """Arma los datos de una factura personal para documentos.build_pdf / build_docx."""
+    filas, sub = [], 0.0
+    for it in inv.get("items", []):
+        qty = float(it.get("qty", 1) or 0); uv = float(it.get("unit_value", 0) or 0); tot = qty * uv; sub += tot
+        filas.append([it.get("description", ""), f"{qty:g}", documentos.money(uv), documentos.money(tot)])
+    tax = float(inv.get("tax", 0) or 0); taxv = sub * tax / 100
+    contacto = " · ".join(x for x in (inv.get("issuer_email", ""), inv.get("issuer_phone", "")) if x)
+    cliente = [inv.get("client_name", "") or "Sin cliente", inv.get("client_company", ""),
+               f"NIT/CC: {inv['client_nit']}" if inv.get("client_nit") else "", inv.get("client_email", "")]
+    return {
+        "emisor": {"nombre": inv.get("issuer_name", "") or "Emisor", "cargo": "",
+                   "lineas": [contacto, inv.get("issuer_address", "")]},
+        "tipo": "FACTURA",
+        "numero": inv["number"],
+        "fecha": inv.get("date") or datetime.now().strftime("%d/%m/%Y"),
+        "vence": inv.get("due_date", ""),
+        "estado": inv.get("status", "pendiente"),
+        "cliente": ("Facturado a", cliente),
+        "columnas": [("Descripción", 4.6, "L"), ("Cant.", 0.9, "R"), ("Valor unit.", 1.6, "R"), ("Total", 1.6, "R")],
+        "filas": filas,
+        "subtotal": sub, "iva_pct": tax, "iva": taxv, "total": sub + taxv,
+        "notas": inv.get("notes", ""),
+    }
+
 def generate_personal_pdf(inv):
-    num=inv["number"]; path=TEMP_DIR/f"FacturaPersonal_{num}.pdf"
-    c=canvas.Canvas(str(path),pagesize=A4); w,h=A4
-    c.setFillColorRGB(.05,.08,.18); c.rect(0,h-120,w,120,fill=1,stroke=0)
-    c.setFillColorRGB(.24,.52,1.0); c.rect(0,h-124,w,4,fill=1,stroke=0)
-    c.setFont("Helvetica-Bold",20); c.setFillColorRGB(1,1,1)
-    c.drawString(40,h-55,inv.get("issuer_name","").upper())
-    c.setFont("Helvetica",11); c.setFillColorRGB(.7,.8,1.0)
-    c.drawString(40,h-75,inv.get("issuer_email",""))
-    c.drawString(40,h-90,inv.get("issuer_phone",""))
-    c.drawString(40,h-105,inv.get("issuer_address",""))
-    c.setFont("Helvetica-Bold",28); c.setFillColorRGB(1,1,1)
-    c.drawRightString(w-40,h-60,"FACTURA")
-    c.setFont("Helvetica",13); c.setFillColorRGB(.7,.8,1.0)
-    c.drawRightString(w-40,h-80,f"N° {num}")
-    c.drawRightString(w-40,h-97,f"Fecha: {inv.get('date',datetime.now().strftime('%d/%m/%Y'))}")
-    c.setFillColorRGB(.94,.96,1.0); c.rect(40,h-210,w-80,75,fill=1,stroke=0)
-    c.setFont("Helvetica-Bold",9); c.setFillColorRGB(.24,.52,1.0)
-    c.drawString(55,h-148,"FACTURADO A")
-    c.setFont("Helvetica-Bold",13); c.setFillColorRGB(.05,.08,.18)
-    c.drawString(55,h-165,inv.get("client_name",""))
-    c.setFont("Helvetica",10); c.setFillColorRGB(.3,.35,.5)
-    c.drawString(55,h-180,inv.get("client_company",""))
-    c.drawString(55,h-193,inv.get("client_nit",""))
-    c.drawString(55,h-206,inv.get("client_email",""))
-    sc={"pagada":(0.13,0.7,0.4),"pendiente":(0.95,0.6,0.1),"vencida":(0.9,0.2,0.2)}.get(inv.get("status","pendiente"),(0.5,0.5,0.5))
-    c.setFillColorRGB(*sc); c.roundRect(w-160,h-168,110,22,5,fill=1,stroke=0)
-    c.setFont("Helvetica-Bold",10); c.setFillColorRGB(1,1,1)
-    c.drawCentredString(w-105,h-153,inv.get("status","pendiente").upper())
-    ty=h-255; c.setFillColorRGB(.05,.08,.18); c.rect(40,ty,w-80,24,fill=1,stroke=0)
-    c.setFont("Helvetica-Bold",9); c.setFillColorRGB(1,1,1)
-    c.drawString(55,ty+8,"DESCRIPCIÓN"); c.drawRightString(w/2+20,ty+8,"CANT.")
-    c.drawRightString(w/2+120,ty+8,"V. UNITARIO"); c.drawRightString(w-50,ty+8,"TOTAL")
-    ry=ty-5; rh=22; sub=0
-    for i,it in enumerate(inv.get("items",[])):
-        bg=(.97,.98,1.) if i%2==0 else (1.,1.,1.)
-        c.setFillColorRGB(*bg); c.rect(40,ry-rh+4,w-80,rh,fill=1,stroke=0)
-        qty=float(it.get("qty",1)); uv=float(it.get("unit_value",0)); tot=qty*uv; sub+=tot
-        c.setFont("Helvetica",9); c.setFillColorRGB(.1,.12,.25)
-        c.drawString(55,ry-4,it.get("description","")[:65])
-        c.drawRightString(w/2+20,ry-4,str(int(qty) if qty==int(qty) else qty))
-        c.drawRightString(w/2+120,ry-4,f"${uv:,.0f}".replace(",","."))
-        c.drawRightString(w-50,ry-4,f"${tot:,.0f}".replace(",",".")); ry-=rh
-    tax=float(inv.get("tax",0)); taxv=sub*tax/100; total=sub+taxv
-    toty=ry-15; c.setFillColorRGB(.94,.96,1.0); c.rect(w/2+20,toty-50,w/2-60,65,fill=1,stroke=0)
-    c.setFont("Helvetica",10); c.setFillColorRGB(.3,.35,.5)
-    c.drawString(w/2+35,toty+5,"Subtotal:"); c.drawRightString(w-55,toty+5,f"${sub:,.0f}".replace(",","."))
-    if tax:
-        c.drawString(w/2+35,toty-13,f"IVA ({tax:.0f}%):"); c.drawRightString(w-55,toty-13,f"${taxv:,.0f}".replace(",","."))
-    c.setFillColorRGB(.05,.08,.18); c.rect(w/2+20,toty-50,w/2-60,22,fill=1,stroke=0)
-    c.setFont("Helvetica-Bold",12); c.setFillColorRGB(1,1,1)
-    c.drawString(w/2+35,toty-41,"TOTAL:"); c.drawRightString(w-55,toty-41,f"${total:,.0f}".replace(",","."))
-    notes=inv.get("notes","")
-    if notes:
-        c.setFont("Helvetica-Bold",9); c.setFillColorRGB(.3,.35,.5)
-        c.drawString(40,toty-70,"NOTAS:"); c.setFont("Helvetica",9)
-        c.drawString(40,toty-83,notes[:100])
-    c.setFillColorRGB(.05,.08,.18); c.rect(0,0,w,40,fill=1,stroke=0)
-    c.setFont("Helvetica",8); c.setFillColorRGB(.5,.6,.8)
-    c.drawCentredString(w/2,25,"Generado con Facturador FL · "+datetime.now().strftime("%d/%m/%Y %H:%M"))
-    c.save(); return path
+    """Factura personal en PDF (tamaño A4)."""
+    path = TEMP_DIR / f"FacturaPersonal_{_archivo(inv['number'])}.pdf"
+    return documentos.build_pdf(path, _doc_personal(inv), A4)
 
 def generate_personal_docx(inv):
-    num=inv["number"]; doc=Document()
-    for s in doc.sections:
-        s.top_margin=Cm(2);s.bottom_margin=Cm(2);s.left_margin=Cm(2.5);s.right_margin=Cm(2.5)
-    hdr=doc.add_paragraph(); hdr.alignment=WD_ALIGN_PARAGRAPH.LEFT
-    r=hdr.add_run(inv.get("issuer_name","").upper()+"\n"); r.bold=True; r.font.size=Pt(18); r.font.color.rgb=RGBColor(13,20,46)
-    r2=hdr.add_run(f"{inv.get('issuer_email','')}  |  {inv.get('issuer_phone','')}\n{inv.get('issuer_address','')}\n")
-    r2.font.size=Pt(9); r2.font.color.rgb=RGBColor(100,120,160)
-    pt=doc.add_paragraph(); pt.alignment=WD_ALIGN_PARAGRAPH.RIGHT
-    rt=pt.add_run(f"FACTURA N° {num}"); rt.bold=True; rt.font.size=Pt(22); rt.font.color.rgb=RGBColor(13,20,46)
-    doc.add_paragraph(f"Fecha: {inv.get('date','')}  |  Vence: {inv.get('due_date','')}")
-    doc.add_paragraph(); doc.add_paragraph("FACTURADO A:").runs[0].bold=True
-    doc.add_paragraph(f"{inv.get('client_name','')}  –  {inv.get('client_company','')}")
-    doc.add_paragraph(f"NIT/CC: {inv.get('client_nit','')}  |  Email: {inv.get('client_email','')}"); doc.add_paragraph()
-    tbl=doc.add_table(rows=1,cols=4); tbl.style='Light List Accent 1'
-    hc=tbl.rows[0].cells; hc[0].text="DESCRIPCIÓN"; hc[1].text="CANT."; hc[2].text="V.UNITARIO"; hc[3].text="TOTAL"
-    sub=0
-    for it in inv.get("items",[]):
-        qty=float(it.get("qty",1)); uv=float(it.get("unit_value",0)); tot=qty*uv; sub+=tot
-        row=tbl.add_row().cells; row[0].text=it.get("description","")
-        row[1].text=str(int(qty) if qty==int(qty) else qty)
-        row[2].text=f"${uv:,.0f}".replace(",","."); row[3].text=f"${tot:,.0f}".replace(",",".")
-    doc.add_paragraph(); tax=float(inv.get("tax",0)); taxv=sub*tax/100; total=sub+taxv
-    tp=doc.add_paragraph(); tp.alignment=WD_ALIGN_PARAGRAPH.RIGHT
-    rt=tp.add_run(f"Subtotal: ${sub:,.0f}\n"+(f"IVA: ${taxv:,.0f}\n" if tax else "")+f"TOTAL: ${total:,.0f}")
-    rt.bold=True; rt.font.size=Pt(12)
-    if inv.get("notes"): doc.add_paragraph(); doc.add_paragraph(f"Notas: {inv['notes']}")
-    fn=TEMP_DIR/f"FacturaPersonal_{num}.docx"; doc.save(fn); return fn
+    """Factura personal en Word (tamaño A4)."""
+    fn = TEMP_DIR / f"FacturaPersonal_{_archivo(inv['number'])}.docx"
+    return documentos.build_docx(fn, _doc_personal(inv), carta=False)
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  API PERSONAL

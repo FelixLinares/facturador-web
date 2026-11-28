@@ -1,11 +1,42 @@
+# Mantiene despierto el servidor de Render (plan gratis se duerme tras ~15 min sin visitas)
+# y borra las ejecuciones viejas de este mismo flujo para que la pestaña Actions no se llene.
 name: keepalive
+
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Cada 10 minutos (Render se duerme a los 15; GitHub puede retrasar unos minutos el horario)
+    - cron: "*/10 * * * *"
   workflow_dispatch:
+
+# Permiso mínimo: solo leer el código y administrar las ejecuciones de Actions de este repo
+permissions:
+  actions: write
+  contents: read
+
+# Si una ejecución anterior sigue corriendo, no se amontonan
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
+      # 1) Visita /health; si el servidor estaba dormido, este pedido lo despierta
       - name: Ping /health
         run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 https://facturador-web.onrender.com/health
+
+      # 2) Limpieza: deja solo las ejecuciones de las últimas 6 horas de este flujo
+      - name: Borrar ejecuciones viejas del keepalive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          limite=$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$REPO/actions/workflows/keepalive.yml/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.created_at < \"$limite\" and .status == \"completed\") | .id" |
+          while read -r id; do
+            gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null && echo "borrada $id" || echo "no se pudo borrar $id"
+          done

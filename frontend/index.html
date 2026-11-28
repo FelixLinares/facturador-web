@@ -53,8 +53,9 @@
         <div class="card" style="padding:14px 16px;grid-column:span 2">
           <div class="gen">
             <div class="field"><label for="invoiceInput">Número de factura</label><input id="invoiceInput" class="mono" placeholder="FAC-2026…"></div>
-            <button id="pdfBtn" class="btn btn-clin"><i data-ico="download"></i> PDF</button>
-            <button id="docxBtn" class="btn btn-sec"><i data-ico="download"></i> Word</button>
+            <button id="previewBtn" class="btn btn-clin"><i data-ico="eye"></i> Vista previa</button>
+            <button id="pdfBtn" class="btn btn-sec" title="Generar y descargar PDF"><i data-ico="download"></i> PDF</button>
+            <button id="docxBtn" class="btn btn-sec" title="Generar y descargar Word"><i data-ico="download"></i> Word</button>
           </div>
         </div>
       </div>
@@ -263,21 +264,35 @@
       toast(`${total} precios actualizados`);},800);};
 
   // ── Generar factura (PDF / Word) ─────────────────────────────────────────
+  // Número escrito por el usuario o uno automático
+  const numFactura=()=>$("invoiceInput").value.trim()||`FAC-${Date.now().toString().slice(-6)}`;
+  // Genera y descarga (queda registrada en el historial). Devuelve true si salió bien.
   async function gen(fmt){
-    const r=await fetch(`${API}/patients`,{headers:AUTH});
-    const d=await r.json();
-    if(!d.patients.length){toast("Sin pacientes para facturar","err");return;}
-    const num=$("invoiceInput").value.trim()||`FAC-${Date.now().toString().slice(-6)}`;
+    if(!allPatients.length){toast("Sin pacientes para facturar","err");return false;}
+    const num=numFactura();
     const res=await fetch(`${API}/invoice/${fmt}`,{method:"POST",
       headers:{...AUTH,"Content-Type":"application/json"},
       body:JSON.stringify({invoice_number:num})});
-    if(!res.ok){toast("Error al generar la factura","err");return;}
-    const blob=await res.blob();
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement("a");
-    a.href=url;a.download=`Factura_${num}.${fmt==="word"?"docx":"pdf"}`;
-    a.click();setTimeout(()=>URL.revokeObjectURL(url),100);
-    toast(`Factura ${num} generada`);}
+    if(!res.ok){toast("Error al generar la factura","err");return false;}
+    window.FL.saveBlob(await res.blob(),`Factura_${num}.${fmt==="word"?"docx":"pdf"}`);
+    toast(`Factura ${num} generada`);
+    return true;}
+  // Vista previa: genera el PDF sin guardarlo en el historial y lo muestra en el visor
+  $("previewBtn").onclick=async()=>{
+    if(!allPatients.length){toast("Sin pacientes para facturar","err");return;}
+    const num=numFactura();
+    const btn=$("previewBtn");btn.disabled=true;
+    try{
+      const res=await fetch(`${API}/invoice/preview`,{method:"POST",
+        headers:{...AUTH,"Content-Type":"application/json"},body:JSON.stringify({invoice_number:num})});
+      if(!res.ok){toast("No se pudo crear la vista previa","err");return;}
+      const v=window.FL.preview({title:`Factura ${num}`,blob:await res.blob(),actions:[
+        {label:"Cerrar",cls:"btn-sec",onClick:()=>v.close()},
+        {label:"Descargar Word",ico:"download",cls:"btn-sec",onClick:async()=>{if(await gen("word"))v.close();}},
+        {label:"Descargar PDF",ico:"download",cls:"btn-clin",onClick:async()=>{if(await gen("pdf"))v.close();}}]});
+    }catch(e){console.error("Vista previa falló:",e);toast("Error de conexión con el servidor","err");}
+    finally{btn.disabled=false;}
+  };
   $("pdfBtn").onclick=()=>gen("pdf");
   $("docxBtn").onclick=()=>gen("word");
 
@@ -297,10 +312,20 @@
         <td class="muted num" style="font-size:13px">${esc(d)}</td>
         <td class="r num">${esc(h.patient_count)}</td>
         <td class="r num strong">${cop(h.total)}</td>
-        <td><div class="row-acts"><button class="btn btn-sec btn-sm" data-id="${esc(h.id)}" data-fmt="pdf">PDF</button>
+        <td><div class="row-acts"><button class="btn btn-clin btn-sm" data-id="${esc(h.id)}" data-view="${esc(h.invoice_number)}">${icon("eye")} Ver</button>
+        <button class="btn btn-sec btn-sm" data-id="${esc(h.id)}" data-fmt="pdf">PDF</button>
         <button class="btn btn-sec btn-sm" data-id="${esc(h.id)}" data-fmt="word">Word</button></div></td>`;
       tb.appendChild(tr);});}
-  $("histTbody").onclick=e=>{
+  $("histTbody").onclick=async e=>{
+    const v=e.target.closest("button[data-view]");
+    if(v){ // Ver una factura ya emitida en el visor
+      const res=await fetch(`${API}/history/${v.dataset.id}/download/pdf`,{headers:AUTH});
+      if(!res.ok){toast("No se pudo abrir la factura","err");return;}
+      const pv=window.FL.preview({title:`Factura ${v.dataset.view}`,blob:await res.blob(),actions:[
+        {label:"Cerrar",cls:"btn-sec",onClick:()=>pv.close()},
+        {label:"Descargar Word",ico:"download",cls:"btn-sec",onClick:()=>dlHist(v.dataset.id,"word")},
+        {label:"Descargar PDF",ico:"download",cls:"btn-clin",onClick:()=>dlHist(v.dataset.id,"pdf")}]});
+      return;}
     const b=e.target.closest("button[data-fmt]");if(b) dlHist(b.dataset.id,b.dataset.fmt);};
   async function dlHist(id,fmt){
     const res=await fetch(`${API}/history/${id}/download/${fmt}`,{headers:AUTH});

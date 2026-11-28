@@ -256,6 +256,16 @@ td.strong{font-weight:600}
 .dialog-body{padding:14px 20px 4px}
 .dialog-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px 18px}
 
+/* ── Visor de factura (PDF dentro de un modal grande) ── */
+.pv-dialog{max-width:920px;height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden}
+.pv-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.pv-title{flex:1;min-width:0}
+.pv-title h3{font-size:16px;font-weight:800}
+.pv-title span{font-size:12px;color:var(--muted)}
+.pv-frame{flex:1;width:100%;border:0;background:#e9e7e0}
+.pv-foot{border-top:1px solid var(--border);padding:12px 16px}
+@media (max-width:640px){ .pv-hide{display:none} .pv-dialog{height:calc(100dvh - 24px)} .pv-foot{flex-wrap:wrap} .pv-foot .btn{flex:1} }
+
 /* ── Aviso (toast) arriba a la derecha, con barra de color a la izquierda ── */
 .toast{position:fixed;top:68px;right:20px;z-index:90;max-width:min(360px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;
   padding:12px 14px 12px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--border);

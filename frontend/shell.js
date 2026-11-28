@@ -41,6 +41,8 @@
     x:       '<path d="M18 6 6 18M6 6l12 12"/>',
     arrow:   '<path d="M5 12h14M12 5l7 7-7 7"/>',
     chat:    '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    eye:     '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    external:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'
   };
   /** Devuelve el SVG de un ícono por nombre (clase .ico para tamaño y trazo). */
@@ -60,6 +62,62 @@
     d.textContent = msg;
     document.body.appendChild(d);
     setTimeout(() => d.remove(), 2800);
+  }
+
+  /**
+   * Visor de factura: muestra un PDF (Blob) en un modal grande antes de descargar.
+   * opts = { title, blob, actions: [{ label, ico, cls, onClick }] }
+   * Fondo y ventana entran/salen juntos (250/200 ms). En celulares que no muestran PDF
+   * dentro de la página queda el botón "Abrir en pestaña nueva".
+   */
+  function preview(opts) {
+    const url = URL.createObjectURL(opts.blob);
+    const ov = document.createElement("div");
+    ov.className = "overlay pv";
+    ov.innerHTML = `
+      <div class="dialog pv-dialog" role="dialog" aria-modal="true" aria-label="${esc(opts.title)}">
+        <div class="pv-head">
+          <span class="dialog-ico">${icon("file")}</span>
+          <div class="pv-title"><h3>${esc(opts.title)}</h3><span>Vista previa · revisa antes de descargar</span></div>
+          <a class="btn btn-sec btn-sm" href="${url}" target="_blank" rel="noopener">${icon("external")}<span class="pv-hide">Abrir en pestaña nueva</span></a>
+          <button class="icon-btn pv-x" type="button" aria-label="Cerrar">${icon("x")}</button>
+        </div>
+        <iframe class="pv-frame" src="${url}#toolbar=1&view=FitH" title="Vista previa de la factura"></iframe>
+        <div class="dialog-foot pv-foot"></div>
+      </div>`;
+    const foot = ov.querySelector(".pv-foot");
+    const cerrar = () => {
+      ov.classList.remove("show");
+      document.removeEventListener("keydown", onKey);
+      setTimeout(() => { ov.remove(); URL.revokeObjectURL(url); }, 220); // espera la salida (200 ms)
+    };
+    const onKey = (e) => { if (e.key === "Escape") cerrar(); };
+    (opts.actions || []).forEach((a) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn " + (a.cls || "");
+      b.innerHTML = (a.ico ? icon(a.ico) : "") + esc(a.label);
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await a.onClick(); }
+        catch (err) { console.error("Acción del visor falló:", err); toast("No se pudo completar la acción", "err"); }
+        finally { b.disabled = false; }
+      };
+      foot.appendChild(b);
+    });
+    ov.querySelector(".pv-x").onclick = cerrar;
+    ov.addEventListener("click", (e) => { if (e.target === ov) cerrar(); });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(ov);
+    requestAnimationFrame(() => ov.classList.add("show"));
+    return { close: cerrar };
+  }
+
+  /** Descarga un Blob con un nombre de archivo. */
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // ── Sesión guardada por el login ──
@@ -146,7 +204,7 @@
   // Escape cierra el cajón del menú en celular
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("nav-open"); });
 
-  window.FL = { icon, esc, toast, user, token, isAdmin };
+  window.FL = { icon, esc, toast, preview, saveBlob, user, token, isAdmin };
 
   // Este archivo se carga al final del <body>: el DOM ya está listo
   renderSide(document.body.dataset.page || "");
