@@ -266,15 +266,27 @@ td.strong{font-weight:600}
 .pv-foot{border-top:1px solid var(--border);padding:12px 16px}
 @media (max-width:640px){ .pv-hide{display:none} .pv-dialog{height:calc(100dvh - 24px)} .pv-foot{flex-wrap:wrap} .pv-foot .btn{flex:1} }
 
-/* ── Aviso (toast) arriba a la derecha, con barra de color a la izquierda ── */
-.toast{position:fixed;top:68px;right:20px;z-index:90;max-width:min(360px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;
-  padding:12px 14px 12px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--border);
-  box-shadow:0 1px 2px rgba(23,33,30,.06),0 12px 32px -12px rgba(23,33,30,.28);font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;
-  animation:toast-in 250ms ease-out forwards}
-.toast::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ok)}
-.toast.err::before{background:var(--bad)}
-.toast.info::before{background:var(--ink-2)}
-@keyframes toast-in{from{opacity:0;transform:translateY(-8px) scale(.95)}}
+/* ── Aviso (toast): arriba al centro, vidrio desenfocado, con punto de color de estado ── */
+.toast{position:fixed;top:16px;left:50%;z-index:90;max-width:min(420px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;
+  padding:11px 18px 11px 14px;border-radius:999px;background:rgba(255,254,250,.82);border:1px solid rgba(23,33,30,.08);
+  -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  box-shadow:0 1px 2px rgba(23,33,30,.06),0 16px 40px -16px rgba(23,33,30,.35);font-size:13.5px;font-weight:600;color:var(--ink);
+  transform:translateX(-50%);animation:toast-in 250ms ease-out forwards}
+.toast::before{content:"";width:9px;height:9px;flex:none;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+.toast.err::before{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft)}
+.toast.info::before{background:var(--ink-2);box-shadow:0 0 0 4px var(--head)}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,-8px) scale(.95)}}
+
+/* ── Confirmación centrada (reemplaza confirm() del navegador) ── */
+.cf{max-width:380px;padding:24px 22px 18px;text-align:center}
+.cf-ico{width:48px;height:48px;margin:0 auto 12px;border-radius:14px;display:grid;place-items:center;background:var(--clin-soft);color:var(--clin)}
+.cf-ico .ico{width:24px;height:24px}
+.cf-ico.is-danger{background:var(--bad-soft);color:var(--bad)}
+.cf h3{font-size:17px;font-weight:800;letter-spacing:-.01em}
+.cf p{margin-top:6px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.cf-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.btn-rojo{background:var(--bad);border-color:var(--bad)}
+.btn-rojo:hover{background:#951c13}
 
 /* Menú desplegable pequeño (más acciones) */
 .menu{position:relative}
@@ -306,7 +318,7 @@ td.strong{font-weight:600}
   .kpi-ico{display:none}
   .page-head h1{font-size:20px}
   .search{width:100%}
-  .toast{left:12px;right:12px;top:64px;max-width:none}
+  .toast{top:10px}
   th,td{padding:10px}
 }
 

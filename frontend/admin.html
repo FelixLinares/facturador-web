@@ -214,7 +214,7 @@
   // Eliminar con confirmación
   async function deleteUser(uid) {
     const u = users.find(x=>x.id===uid);
-    if(!confirm(`¿Eliminar al usuario "${u?.name}"? Esta acción no se puede deshacer.`)) return;
+    if(!await window.FL.confirm({title:"¿Eliminar usuario?",message:`Se eliminará a "${u?.name}". Esta acción no se puede deshacer.`,ok:"Eliminar",danger:true})) return;
     const res = await fetch(`/api/admin/users/${uid}`,{method:"DELETE",headers:AUTH});
     if(!res.ok){ toast("Error al eliminar","err"); return; }
     await loadUsers();

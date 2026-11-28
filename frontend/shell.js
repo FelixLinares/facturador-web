@@ -112,6 +112,45 @@
     return { close: cerrar };
   }
 
+  /**
+   * Confirmación propia (reemplaza la ventana gris del navegador): centrada, con el fondo desenfocado.
+   * opts = { title, message, ok: "Eliminar", cancel: "Cancelar", danger: true }
+   * Devuelve una promesa: true si confirma, false si cancela (Esc, clic fuera o Cancelar).
+   */
+  function confirmar(opts) {
+    return new Promise((resolve) => {
+      const o = Object.assign({ title: "¿Confirmar?", message: "", ok: "Aceptar", cancel: "Cancelar", danger: false }, opts);
+      const ov = document.createElement("div");
+      ov.className = "overlay";
+      ov.innerHTML = `
+        <div class="dialog cf" role="alertdialog" aria-modal="true" aria-labelledby="cfT" aria-describedby="cfM">
+          <div class="cf-ico${o.danger ? " is-danger" : ""}">${icon(o.danger ? "alert" : "ok")}</div>
+          <h3 id="cfT">${esc(o.title)}</h3>
+          ${o.message ? `<p id="cfM">${esc(o.message)}</p>` : ""}
+          <div class="cf-acts">
+            <button type="button" class="btn btn-sec" data-r="0">${esc(o.cancel)}</button>
+            <button type="button" class="btn ${o.danger ? "btn-rojo" : ""}" data-r="1">${esc(o.ok)}</button>
+          </div>
+        </div>`;
+      // Cierra con salida animada (200 ms) y responde
+      const fin = (r) => {
+        document.removeEventListener("keydown", onKey);
+        ov.classList.remove("show");
+        setTimeout(() => ov.remove(), 220);
+        resolve(r);
+      };
+      const onKey = (e) => { if (e.key === "Escape") fin(false); if (e.key === "Enter") fin(true); };
+      ov.addEventListener("click", (e) => {
+        if (e.target === ov) return fin(false);
+        const b = e.target.closest("button[data-r]");
+        if (b) fin(b.dataset.r === "1");
+      });
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(ov);
+      requestAnimationFrame(() => { ov.classList.add("show"); ov.querySelector('[data-r="0"]').focus(); });
+    });
+  }
+
   /** Descarga un Blob con un nombre de archivo. */
   function saveBlob(blob, name) {
     const url = URL.createObjectURL(blob);
@@ -204,7 +243,7 @@
   // Escape cierra el cajón del menú en celular
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("nav-open"); });
 
-  window.FL = { icon, esc, toast, preview, saveBlob, user, token, isAdmin };
+  window.FL = { icon, esc, toast, preview, saveBlob, confirm: confirmar, user, token, isAdmin };
 
   // Este archivo se carga al final del <body>: el DOM ya está listo
   renderSide(document.body.dataset.page || "");

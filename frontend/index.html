@@ -184,11 +184,12 @@
     if(!r.ok){toast("Error al guardar","err");return;}
     closeOv("ovPatient");load();
     toast(editId?"Paciente actualizado":"Paciente agregado");};
-  $("tbody").onclick=e=>{
+  $("tbody").onclick=async e=>{
     const btn=e.target.closest("button");if(!btn)return;
     const id=btn.dataset.id;
     if(btn.classList.contains("del")){
-      if(!confirm("¿Eliminar este paciente?"))return;
+      const pac=allPatients.find(x=>String(x.id)===String(id));
+      if(!await window.FL.confirm({title:"¿Eliminar paciente?",message:`Se quitará "${pac?pac.name:""}" de la lista.`,ok:"Eliminar",danger:true}))return;
       fetch(`${API}/patients/${id}`,{method:"DELETE",headers:AUTH}).then(load)
         .then(()=>toast("Paciente eliminado"));
     }else if(btn.classList.contains("edit")){
@@ -198,9 +199,9 @@
       $("mPrice").value=p?p.price:"";
       $("modTitle").textContent="Editar paciente";
       openOv("ovPatient");}};
-  $("clearBtn").onclick=()=>{
+  $("clearBtn").onclick=async()=>{
     $("clearBtn").closest("details").open=false;
-    if(!confirm("¿Vaciar toda la lista? Esta acción no se puede deshacer."))return;
+    if(!await window.FL.confirm({title:"¿Vaciar toda la lista?",message:"Se quitarán todos los pacientes. Esta acción no se puede deshacer.",ok:"Vaciar lista",danger:true}))return;
     fetch(`${API}/clear`,{method:"DELETE",headers:AUTH}).then(load)
       .then(()=>toast("Lista vaciada"));};
 

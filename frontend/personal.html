@@ -380,7 +380,7 @@
   }
 
   async function deleteInvoice(id) {
-    if (!confirm("¿Eliminar esta factura? Esta acción no se puede deshacer.")) return;
+    if (!await window.FL.confirm({ title:"¿Eliminar factura?", message:"Esta acción no se puede deshacer.", ok:"Eliminar", danger:true })) return;
     await fetch(`${API}/invoices/${id}`, { method:"DELETE", headers:AUTH });
     selectedId=null;
     await loadInvoices();

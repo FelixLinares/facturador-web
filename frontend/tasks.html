@@ -222,7 +222,7 @@
   }
 
   async function deleteTask(id) {
-    if (!confirm("¿Eliminar esta tarea?")) return;
+    if (!await window.FL.confirm({ title:"¿Eliminar tarea?", message:"La tarea se borrará de tu lista.", ok:"Eliminar", danger:true })) return;
     await fetch(`${API}/${id}`,{method:"DELETE",headers:AUTH});
     await loadTasks();
     toast("Tarea eliminada");
